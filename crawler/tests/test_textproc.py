@@ -260,3 +260,25 @@ def test_split_paragraphs_keeps_articles_together() -> None:
     assert len(chunks) == 2
     assert chunks[0].text.startswith("Birinci")
     assert chunks[1].text.startswith("İkinci")
+
+
+def test_day_of_month_is_not_an_article_number() -> None:
+    from kktc.textproc import chunk_document
+
+    text = (
+        "Kuzey Kıbrıs Türk Cumhuriyeti Cumhuriyet Meclisi'nin 2 Kasım, 1999 tarihli birleşiminde kabul olunan "
+        "Deneme Yasası, Anayasa'nın 94'üncü maddesi gereğince yayımlanır.\n\n"
+        "Kısa İsim 1. Bu Yasa, Deneme Yasası olarak isimlendirilir.\n\n"
+        "Tefsir 2. Bu Yasada metin başka türlü gerektirmedikçe; \"Bakanlık\" Maliye Bakanlığını anlatır.\n\n"
+        "Hukuk Meclisi tarafından 11 Şubat 1974 tarihinde yapılmıştır.\n\n"
+        "Yürürlüğe Giriş 3. Bu Yasa, Resmi Gazete'de yayımlandığı tarihte yürürlüğe girer.\n"
+    )
+    refs = [c.ref for c in chunk_document(text, "yasa") if c.kind == "article"]
+    assert refs == ["Madde 1", "Madde 2", "Madde 3"]
+
+
+def test_long_article_keeps_its_heading_with_the_text() -> None:
+    from kktc.textproc import _split_long
+
+    parts = _split_long("Tefsir\n\n2. " + "Bu Yasada metin başka türlü gerektirmedikçe tanım. " * 80, limit=1200)
+    assert parts[0].startswith("Tefsir\n\n2.") and len(parts[0]) > 120
