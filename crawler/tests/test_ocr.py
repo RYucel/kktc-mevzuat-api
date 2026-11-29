@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from kktc import ocr
+from kktc.cli import _ocr_content
+from kktc.textproc import chunk_document
+
+
+OCRIA_PAGE = (
+    "<page_header><page_number>158</page_number></page_header>\n\n"
+    "Sayı: 58\n\n# YABANCILARIN ÇALIŞMA İZİNLERİ YASASI\n\n(Madde 23 Altında Yapılan Tüzük)\n\n"
+    "**Kısa isim** 1. Bu Tüzük, Yabancıların Çalışma İzinleri Tüzüğü olarak isimlendirilir.\n\n"
+    "**Tefsir** 2. Bu Tüzükte metin başka türlü gerektirmedikçe; \"Bakanlık\", Çalışma Bakanlığını anlatır.\n\n"
+    "**Yürürlüğe giriş** 3. Bu Tüzük, Resmî Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
+)
+TABLE_PAGE = (
+    "# BİRİNCİ CETVEL\n<table><tr><th></th><th>İzin Türü</th><th>Harçlar (TL)</th></tr>"
+    "<tr><td>1.</td><td>Süreli Çalışma İzni</td><td>500 &amp; KDV</td></tr></table>\n"
+    "<page_footer>Resmî Gazete</page_footer>"
+)
+
+
+def _write(folder: Path, doc_id: str, pages: list[dict]) -> None:
+    (folder / "full").mkdir(parents=True, exist_ok=True)
+    rows = [{"doc_id": doc_id, "model": "llamaindex/OCRia-1", "finish_reason": "stop", **p} for p in pages]
+    (folder / "full" / f"{doc_id.replace('/', '_')}.jsonl").write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8"
+    )
+
+
+def test_markdown_to_text_drops_running_heads_and_keeps_tables() -> None:
+    text = ocr.markdown_to_text(OCRIA_PAGE)
+    assert "158" not in text
+    assert text.startswith("Sayı: 58\n\nYABANCILARIN ÇALIŞMA İZİNLERİ YASASI")
+    assert "Kısa isim 1. Bu Tüzük" in text
+
+    table = ocr.markdown_to_text(TABLE_PAGE)
+    assert "İzin Türü | Harçlar (TL)" in table
+    assert "1. | Süreli Çalışma İzni | 500 & KDV" in table
+    assert "Resmî Gazete" not in table and "<" not in table
+
+
+def test_looping_page_is_cut_before_the_repetition() -> None:
+    looped = "Madde 3. Gerçek metin.\n" + "tekrar eden satır\n" * 40
+    text = ocr.page_text({"text": looped, "finish_reason": "length"})
+    assert text.count("tekrar eden satır") == 2
+    assert text.startswith("Madde 3. Gerçek metin.")
+
+
+def test_load_joins_pages_in_order_and_counts_problems(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "tuzuk-58-2015",
+        [
+            {"page": 2, "text": TABLE_PAGE},
+            {"page": 1, "text": OCRIA_PAGE},
+            {"page": 3, "text": "<figure/>"},
+        ],
+    )
+    out = ocr.load(tmp_path)
+    entry = out["tuzuk-58-2015"]
+    assert entry["text"].index("YABANCILARIN") < entry["text"].index("BİRİNCİ CETVEL")
+    assert entry["pages"] == 3 and entry["empty_pages"] == 1 and entry["looped_pages"] == 0
+    assert entry["models"] == ["llamaindex/OCRia-1"]
+
+    # The article splitter finds the article in OCR text, as in the real build.
+    arts = [c for c in chunk_document(entry["text"], "tuzuk") if c.kind == "article"]
+    assert arts, "OCR text should yield at least one article"
+
+
+def test_ocr_text_is_used_and_recorded_for_a_document_without_text(tmp_path: Path) -> None:
+    _write(tmp_path, "tuzuk-58-2015", [{"page": 1, "text": OCRIA_PAGE}])
+    texts = ocr.load(tmp_path)
+    doc = {"_id": "tuzuk-58-2015", "type": "tuzuk"}
+    content = _ocr_content(doc, texts)
+    assert "Yabancıların Çalışma İzinleri Tüzüğü" in content
+    assert doc["extra"]["extraction"]["method"] == "ocr"
+    assert _ocr_content({"_id": "yasa-1-2000"}, texts) == ""
+
+
+def test_load_without_folder_is_empty(tmp_path: Path) -> None:
+    assert ocr.load(tmp_path / "missing") == {}
