@@ -119,3 +119,14 @@ def test_margin_references_run_into_the_line() -> None:
 def test_margin_normalizer_leaves_prose_dates_and_tables_alone() -> None:
     text = "Bu Tüzük 17.10.1957 tarihinden başlayarak uygulanır.\nCAC 40 | Fransa\nIBEX 35 | İspanya"
     assert ocr.normalize_margins(text) == text
+
+
+def test_stray_ve_from_a_reference_stack_is_dropped() -> None:
+    text = (
+        "Kısa İsim | 1. Bu Tüzük, 2014 Gönyeli Belediyesi Kesimhane (Değişiklik) Tüzüğü olarak isimlendirilir.\n\n"
+        "R.G\n\n5.3.1997.\n\nEK III\n\nA.E 160\n\nVe\n\n4.8.2003\n\nEK III\n\nA.E 531\n\n"
+        "Esas Tüzüğün 2. Esas Tüzük, 20’inci maddesi değiştirilir.\n"
+    )
+    out = ocr.normalize_margins(text)
+    assert "Ve" not in out.split()
+    assert "isimlendirilir.\n\nEsas Tüzüğün" in out

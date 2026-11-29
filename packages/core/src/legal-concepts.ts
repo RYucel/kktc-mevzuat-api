@@ -366,11 +366,24 @@ export function matchConcepts(query: string, limit = 3): ConceptMatch[] {
     let score = 0;
     for (const trigger of concept.triggers) {
       const folded = foldTr(trigger);
-      if (normalized.includes(folded)) score += folded.length * (concept.weight ?? 1);
+      if (startsWord(normalized, folded)) score += folded.length * (concept.weight ?? 1);
     }
     if (score > 0) scored.push({ concept, score });
   }
   return scored.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
+/**
+ * The trigger starts a word of the query: "eşim" matches "eşimden" but not
+ * "kesimhane" (a Gönyeli slaughterhouse query was read as a divorce question).
+ */
+function startsWord(text: string, trigger: string): boolean {
+  let at = text.indexOf(trigger);
+  while (at >= 0) {
+    if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1])) return true;
+    at = text.indexOf(trigger, at + 1);
+  }
+  return false;
 }
 
 /** Concepts mentioned in the query, most specific first. */

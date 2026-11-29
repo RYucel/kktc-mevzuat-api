@@ -108,7 +108,8 @@ def normalize_margins(text: str) -> str:
     """
     out: list[str] = []
     for line in text.split("\n"):
-        if _margin_only(line):
+        # a reference stack ends with "Ve" ("27/6/2011 EK III A.E 337 Ve 4.8.2003 ..."): a line of its own
+        if _margin_only(line) or line.strip() in ("Ve", "ve", "VE"):
             continue
         line = _REF_RUN.sub(" ", line)
         line = _REF_BEFORE_ARTICLE.sub("", line)
