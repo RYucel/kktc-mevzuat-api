@@ -19,6 +19,7 @@ import sys
 from collections import defaultdict
 
 FORM = re.compile(r"\.{6,}|(?:\.\s?){8,}")
+MONTHS = "Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık"
 
 
 def main(db_path: str) -> None:
@@ -45,7 +46,12 @@ def main(db_path: str) -> None:
             continue
         num = int(m.group(1))
         head = text[:260]
-        if not re.search(rf"(?<![\d/.]){num}{m.group(2)}\s*[.\-(]|MADDE\s+{num}\b", head, re.I):
+        # "12. ...", "MADDE 12", "Madde:12", "Kısa İsim 1 Bu Yasa" (no period); not "12 Temmuz 1993"
+        if not re.search(
+            rf"(?<![\d/.]){num}{m.group(2)}\s*[.\-(]|MADDE\s*[:.]?\s*{num}\b|(?<![\d/.]){num}{m.group(2)}\s+(?!(?:{MONTHS})\b)[A-ZÇĞİÖŞÜ\"“]",
+            head,
+            re.I,
+        ):
             note("number_missing", doc, ref)
         if len(FORM.findall(text)) >= 2 and len(text) < 600:
             note("form_field", doc, ref)

@@ -82,3 +82,40 @@ def test_ocr_text_is_used_and_recorded_for_a_document_without_text(tmp_path: Pat
 
 def test_load_without_folder_is_empty(tmp_path: Path) -> None:
     assert ocr.load(tmp_path / "missing") == {}
+
+
+def _articles(text: str, doc_type: str = "tuzuk") -> list[str]:
+    return [c.ref for c in chunk_document(text, doc_type) if c.kind == "article"]
+
+
+def test_margin_references_in_a_two_column_layout() -> None:
+    # Resmî Gazete margin: heading and number in one cell, references beside the text
+    text = (
+        "Bakanlar Kurulu aşağıdaki Tüzüğü yapar.\n\n"
+        "Kısa İsim | 1.\n\n"
+        "R.G. 95 31.07.1996 EK III A.E 807 | Bu Tüzük, Deneme (Değişiklik) Tüzüğü olarak isimlendirilir.\n\n"
+        "R.G.129 3.12.1998 EK III A.E 705 | R.G. 125 28.07.2005 EK III A.E 408\n\n"
+        "Tefsir | 2.\n\n"
+        "Bu Tüzükte metin başka türlü gerektirmedikçe; “Bakanlık” Maliye Bakanlığını anlatır.\n\n"
+        "Yürürlüğe Giriş | 3. Bu Tüzük, Resmî Gazete’de yayımlandığı tarihte yürürlüğe girer.\n"
+    )
+    out = ocr.normalize_margins(text)
+    assert "R.G" not in out and "A.E" not in out and "EK III" not in out
+    assert "Kısa İsim | 1. | Bu Tüzük, Deneme" in out
+    assert [r.split()[1] for r in _articles(out)] == ["1", "2", "3"]
+
+
+def test_margin_references_run_into_the_line() -> None:
+    text = (
+        "Kısa İsim 22.2.2010 RG.32 EK III A.E 121 1.Bu Tüzük, Balıkçı Gemileri (Değişiklik) Tüzüğü olarak isimlendirilir.\n"
+        "Tefsir 2- Bu Tüzükte metin başka türlü gerektirmedikçe; “Bakanlık” Tarım Bakanlığını anlatır.\n"
+        "Yürürlüğe Giriş 3- Bu Tüzük yayımı tarihinden başlayarak yürürlüğe girer.\n"
+    )
+    out = ocr.normalize_margins(text)
+    assert out.startswith("Kısa İsim 1. Bu Tüzük, Balıkçı")
+    assert [r.split()[1] for r in _articles(out)] == ["1", "2", "3"]
+
+
+def test_margin_normalizer_leaves_prose_dates_and_tables_alone() -> None:
+    text = "Bu Tüzük 17.10.1957 tarihinden başlayarak uygulanır.\nCAC 40 | Fransa\nIBEX 35 | İspanya"
+    assert ocr.normalize_margins(text) == text

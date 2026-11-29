@@ -343,7 +343,16 @@ def _split_long(text: str, limit: int = 2400) -> list[str]:
         size += len(para) + 2
     if buf:
         parts.append("\n\n".join(buf))
-    return [p for p in parts if p.strip()]
+    parts = [p for p in parts if p.strip()]
+    # A heading alone ("Tefsir") before a long paragraph would become a part of
+    # its own and lose its article number; keep it with the text that follows.
+    merged: list[str] = []
+    for part in parts:
+        if merged and len(merged[-1]) < 120:
+            merged[-1] = f"{merged[-1]}\n\n{part}"
+        else:
+            merged.append(part)
+    return merged
 
 
 def _suffix_rank(suffix: str) -> int:
@@ -506,6 +515,13 @@ _NODOT_NUM_RE = re.compile(
 )
 
 
+# "11 Şubat 1974 tarihinde", "Meclisi'nin 2 Kasım, 1999 tarihli birleşiminde", "23 Nisan İlkokulu":
+# a day of the month, not an article number.
+_DAY_OF_MONTH_RE = re.compile(
+    r"[A-Z]?[ \t]*,?[ \t]*(?:Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık)\b"
+)
+
+
 def _article_candidates(text: str) -> list[dict]:
     """Collect possible article starts from the three layouts seen in KKTC law PDFs.
 
@@ -526,6 +542,8 @@ def _article_candidates(text: str) -> list[dict]:
             found[pos] = {"pos": pos, "num": num, "suf": suf, "title": title, "priority": priority}
 
     for m in _ARTICLE_RE.finditer(text):
+        if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
         rest = (m.group("rest") or "").strip()
         if _AMENDMENT_REF_RE.match(rest):
             continue
@@ -533,6 +551,8 @@ def _article_candidates(text: str) -> list[dict]:
         add(m.start(), int(m.group("num")), m.group("suf") or "", "", 0)
 
     for m in _TITLE_NUM_RE.finditer(text):
+        if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
         rest = (m.group("rest") or "").strip()
         title = _TITLE_FOOTNOTE_SUFFIX_RE.sub("", m.group("title").strip()).strip()
         if _AMENDMENT_REF_RE.match(rest):
@@ -542,12 +562,16 @@ def _article_candidates(text: str) -> list[dict]:
         add(m.start(), int(m.group("num")), m.group("suf") or "", title, 1)
 
     for m in _TITLE_BARE_NUM_RE.finditer(text):
+        if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
         title = _TITLE_FOOTNOTE_SUFFIX_RE.sub("", m.group("title").strip()).strip()
         if not _looks_like_title(title):
             continue
         add(m.start(), int(m.group("num")), m.group("suf") or "", title, 1)
 
     for m in _TITLE_PERIOD_NUM_RE.finditer(text):
+        if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
         rest = (m.group("rest") or "").strip()
         title = m.group("title").strip()
         # "Title. N." headings of the old chapters run longer ("İvazları ve
@@ -557,6 +581,8 @@ def _article_candidates(text: str) -> list[dict]:
         add(m.start(), int(m.group("num")), m.group("suf") or "", title, 1)
 
     for m in _JOINED_TITLE_NUM_RE.finditer(text):
+        if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
         rest = (m.group("rest") or "").strip()
         title = m.group("title").strip()
         if _AMENDMENT_REF_RE.match(rest) or not _looks_like_title(title):
@@ -564,6 +590,8 @@ def _article_candidates(text: str) -> list[dict]:
         add(m.start("title"), int(m.group("num")), m.group("suf") or "", title, 1)
 
     for m in _NUM_RE.finditer(text):
+        if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
         rest = (m.group("rest") or "").strip()
         if _AMENDMENT_REF_RE.match(rest):
             continue
@@ -596,6 +624,8 @@ def _article_candidates(text: str) -> list[dict]:
         add(line_start, int(m.group("num")), m.group("suf") or "", title, 2)
 
     for m in _FOOTNOTE_NUM_RE.finditer(text):
+        if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
         rest = (m.group("rest") or "").strip()
         if _AMENDMENT_REF_RE.match(rest):
             continue
@@ -610,12 +640,16 @@ def _article_candidates(text: str) -> list[dict]:
         add(line_start, int(m.group("num")), m.group("suf") or "", title, 2)
 
     for m in _MARGIN_NUM_RE.finditer(text):
+        if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
         title = (m.group("title") or "").strip()
         if title and not _looks_like_title(title):
             title = ""
         add(m.start() if title else m.start("margin"), int(m.group("num")), m.group("suf") or "", title, 2)
 
     for m in _NODOT_NUM_RE.finditer(text):
+        if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
         title = (m.group("title") or "").strip()
         rest = m.group("rest") or ""
         if title:
@@ -626,6 +660,8 @@ def _article_candidates(text: str) -> list[dict]:
         add(m.start(), int(m.group("num")), m.group("suf") or "", title, 3)
 
     for m in _BARE_NUM_RE.finditer(text):
+        if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
         line_start = m.start()
         title = ""
         before = text[:line_start].rstrip("\n")

@@ -70,6 +70,76 @@ def _cut_loop(text: str, max_repeats: int = 2) -> str:
     return "\n".join(kept).strip()
 
 
+# --- Resmî Gazete margin notes (see normalize_margins) ---
+_UP = "A-ZÇĞİÖŞÜ"
+# A number that starts an article ("1. Bu Tüzük", "2- Esas Tüzük", "3.(1)") is never part of a reference.
+_ART_AHEAD = rf"(?![.\-][ \t]*[{_UP}\"“(]|\.\()"
+# Gazette references printed in the margin beside an article.
+_REF = (
+    rf"(?:R\.?[ \t]?G\.?(?:[ \t]?\d{{1,4}}(?![\d.]){_ART_AHEAD})?"
+    rf"|E\.?[ \t]?[Kk]\.?[ \t]?(?:III|111|lll|Ill)"
+    rf"|A\.?[ \t]?E\.?[ \t]?\d{{1,5}}(?!\d){_ART_AHEAD}"
+    rf"|M\.M\.[ \t]?Cilt[ \t]?\d+[ \t]?Sayfa[ \t]?\d+(?!\d)"
+    rf"|S\.L\.[ \t]?Vol\.?[ \t]?[IVX]+[ \t]?S\.?[ \t]?\d+"
+    rf"|\d{{1,2}}[./]\d{{1,2}}[./]\d{{2,4}}\.?)"
+)
+_SEP = r"[ \t,;|]*"
+_REF_RUN = re.compile(rf"(?<![\w/.]){_REF}(?:{_SEP}{_REF})+(?![\w/])")
+_REF_BEFORE_ARTICLE = re.compile(rf"(?<![\w/.])(?:{_REF}{_SEP})+(?=\d{{1,3}}[A-Z]?(?!\d)[ \t]*[.\-][ \t]*[A-ZÇĞİÖŞÜ\"“(])")
+_REF_TOKEN = re.compile(rf"(?<![\w/.]){_REF}(?![\w/])")
+_ART_NUM_END = re.compile(r"^(?!\d)[^\n]{0,70}[a-zçğıöşü]{3}[ \t]*(?:\|[ \t]*)?\d{1,3}[A-Z]?\.$")
+
+
+def _margin_only(line: str) -> bool:
+    if not _REF_TOKEN.search(line):
+        return False
+    rest = _REF_TOKEN.sub("", line)
+    return len(re.sub(r"[\s|.,;:\-–]+|\b(?:Ve|ve)\b", "", rest)) <= 2
+
+
+def normalize_margins(text: str) -> str:
+    """Undo the OCR layout of the Resmî Gazete margin so the article splitter sees "Kısa İsim 1. Bu Tüzük".
+
+    The gazette prints a heading and a stack of references (R.G. 95, EK III, A.E. 807,
+    31.07.1996) beside each article; the OCR model returns them as a two-column table
+    ("Kısa İsim | 1." / "R.G. 95 ... | Bu Tüzük") or runs them into the line. Reference-only
+    lines and cells are dropped, "1- Bu" becomes "1. Bu", "2.Esas" becomes "2. Esas", and
+    a heading line that ends in its number is joined to the article text below it.
+    """
+    out: list[str] = []
+    for line in text.split("\n"):
+        if _margin_only(line):
+            continue
+        line = _REF_RUN.sub(" ", line)
+        line = _REF_BEFORE_ARTICLE.sub("", line)
+        # two-column margin table: "Kısa İsim | 1. Bu Tüzük", "1. | Bu Tüzük", " | Bu Tüzük"
+        if "|" in line:
+            cells = [c.strip() for c in line.split("|")]
+            cells = ["" if _margin_only(c) else c for c in cells]
+            while cells and not cells[0]:
+                cells.pop(0)
+            while cells and not cells[-1]:
+                cells.pop()
+            line = " | ".join(cells)
+        line = re.sub(r"(?<![\w./])(?<!Madde )(?<!MADDE )(?<!“)(?<!\")(\d{1,3}[A-Z]?)[ \t]*[-–][ \t]+(?=[A-ZÇĞİÖŞÜ\"“(])", r"\1. ", line)
+        line = re.sub(r"(?<![\w./])(\d{1,3}[A-Z]?)\.(?=[A-ZÇĞİÖŞÜ][a-zçğıöşü])", r"\1. ", line)
+        line = re.sub(r"[ \t]{2,}", " ", line).strip()
+        out.append(line)
+    # "Kısa İsim 1." on its own line, the article text on the next one
+    merged: list[str] = []
+    for line in out:
+        if line and merged:
+            j = len(merged) - 1
+            while j >= 0 and not merged[j]:
+                j -= 1
+            if j >= 0 and _ART_NUM_END.search(merged[j]) and line[0] in "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ\"“(":
+                merged[j] = f"{merged[j]} | {line}" if "|" in merged[j] else f"{merged[j]} {line}"
+                del merged[j + 1 :]
+                continue
+        merged.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(merged)).strip()
+
+
 def page_text(rec: dict[str, Any]) -> str:
     text = markdown_to_text(rec.get("text") or "")
     if rec.get("finish_reason") == "length":
@@ -93,7 +163,7 @@ def load(ocr_dir: Path = OCR_DIR) -> dict[str, dict[str, Any]]:
             continue
         pages.sort(key=lambda r: int(r.get("page") or 0))
         texts = [page_text(r) for r in pages]
-        text = "\n\n".join(t for t in texts if t).strip()
+        text = normalize_margins("\n\n".join(t for t in texts if t))
         if not text:
             continue
         models = sorted({str(r.get("model")) for r in pages if r.get("model")})
