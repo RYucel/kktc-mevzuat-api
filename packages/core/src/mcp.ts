@@ -123,7 +123,8 @@ const TOOLS = [
       "Bir hukuk sorusuna metinden birebir alıntı ve hazır atıf döndürür. " +
       "Yorum üretmez; alıntılanan hükmü ve kaynağını verir. Cevap için ilk adım olarak kullanılabilir. " +
       "confidence 'low' ise bu alıntıyı cevap olarak sunmayın. Alıntıyı değiştirmeden aktarın; atıf olarak yalnızca alıntının kaynak satırını kullanın, " +
-      "numara uydurmayın. excerpt=true ise alıntı maddenin bir bölümüdür; consolidated_through null ise metnin güncelliği bilinmiyor.",
+      "numara uydurmayın. excerpt=true ise alıntı maddenin bir bölümüdür; consolidated_through null ise metnin güncelliği bilinmiyor. " +
+      "text_method='ocr' ise metin taranmış PDF'ten OCR ile okunmuştur ve hata içerebilir: bunu kullanıcıya söyleyin, resmî PDF'i (source_url) gösterin.",
     inputSchema: {
       type: "object",
       properties: {

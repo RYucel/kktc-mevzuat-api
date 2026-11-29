@@ -61,6 +61,9 @@ MCP: ${origin}/mcp (Streamable HTTP, POST)
    ya da başlığında değişiklik listesi yoktur.
 5. **Emin değilseniz arayın.** Metinde olmayan bir hüküm uydurmayın; \`text_status\` değeri
    \`metadata\` ise tam metin indekslenmemiştir, yalnızca künye ve resmî PDF bağlantısı vardır.
+6. **OCR metnine dikkat edin.** \`text_method: "ocr"\` olan belgelerin metni taranmış resmî PDF'ten
+   OCR ile okunmuştur; harf, rakam ve tablo hatası olabilir. Bu belgelerden oran, süre, tutar veya
+   madde numarası aktarırken bunu kullanıcıya söyleyin ve resmî PDF'i (\`source_url\`) gösterin.
 
 ### Hukuk sorusu akışı
 
