@@ -102,6 +102,28 @@ jobs:
         working-directory: crawler
         run: python -m kktc fetch-text --source mahkemeler --type tuzuk --min-year 2015 --retry-errors
 
+      # Scanned PDFs without a text layer were read on Kaggle by an OCR model
+      # (kaggle-ocr.yml) into the private dataset stevevaius/kktc-mevzuat-ocr.
+      # The build uses that text only where a document has none of its own and
+      # marks it extra.extraction.method = "ocr" (text_method on Hugging Face).
+      - name: Restore OCR cache
+        uses: actions/cache@v4
+        with:
+          path: data/ocr
+          key: kktc-ocr-v1-${{ github.run_id }}
+          restore-keys: |
+            kktc-ocr-v1-
+
+      - name: Download OCR texts
+        if: ${{ env.HF_TOKEN != '' }}
+        continue-on-error: true   # without it the build keeps those documents metadata-only, as before
+        working-directory: crawler
+        env:
+          HF_OCR_REPO: ${{ vars.HF_OCR_REPO || 'stevevaius/kktc-mevzuat-ocr' }}
+        run: |
+          python -m pip install -q -r requirements-hf.txt
+          python -m kktc ocr-fetch
+
       # Version history is the only state that must survive between runs. It
       # lives as an asset of the "history" release (not the cache, which can be
       # evicted). If the asset exists but cannot be downloaded the job stops,

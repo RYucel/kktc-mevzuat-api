@@ -81,6 +81,8 @@ def legislation_rows(conn: sqlite3.Connection, texts: dict[str, str]) -> list[di
                 "source_url": row["source_url"],
                 "pdf_url": row["pdf_url"],
                 "text_status": row["text_status"],
+                # "ocr": the text was read from a scanned PDF by an OCR model (may contain errors)
+                "text_method": (extra.get("extraction") or {}).get("method") if text else None,
                 "consolidated_through": (extra.get("consolidation") or {}).get("through"),
                 "parent_law": extra.get("parent_law"),
                 "categories": list(extra.get("categories") or []),
@@ -201,7 +203,7 @@ def _schemas() -> dict[str, Any]:
             [
                 ("id", s), ("type", s), ("subtype", s), ("title", s), ("display_title", s), ("number", s),
                 ("year", i), ("date", s), ("source", s), ("source_url", s), ("pdf_url", s), ("text_status", s),
-                ("consolidated_through", s), ("parent_law", s), ("categories", lst), ("duplicate_of", s),
+                ("text_method", s), ("consolidated_through", s), ("parent_law", s), ("categories", lst), ("duplicate_of", s),
                 ("chars", i), ("text", s),
             ]
         ),
@@ -351,8 +353,10 @@ Son derleme: `{stats['built_at']}`
 | --- | ---: | ---: | ---: |
 {chr(10).join(leg_lines)}
 
-`text_status = metadata` olan belgelerin yalnızca künyesi ve resmî dosya bağlantısı vardır
-(çoğunlukla 2015 öncesi taranmış tüzük PDF'leri); bunlar OCR ile ilerleyen sürümlerde doldurulacaktır.
+`text_status = metadata` olan belgelerin yalnızca künyesi ve resmî dosya bağlantısı vardır.
+Metin katmanı olmayan taranmış PDF'lerin (çoğunlukla 2015 öncesi tüzükler) metni OCR ile
+okunmuştur: bu belgelerde `text_method = "ocr"` yazar. OCR metni harf ve tablo hataları
+içerebilir; alıntı yapmadan önce resmî PDF'le (`pdf_url`) karşılaştırın.
 
 **Mahkeme kararları:** {n(stats['kararlar_total'])} karar{year_note}, {n(stats['kararlar_with_text'])} tanesi tam metinli.
 
@@ -381,7 +385,8 @@ pairs = [(q, r["doc_title"] + " — " + (r["ref"] or "") + "\\n" + r["text"])
 
 **mevzuat** — `id` (API kimliği, ör. `yasa-1-1998`), `type` (`anayasa`/`yasa`/`tuzuk`), `subtype`, `title`,
 `display_title`, `number`, `year`, `date`, `source` (`gov` resmî birleştirilmiş metin, `mahkemeler`),
-`source_url`, `pdf_url`, `text_status` (`full`/`partial`/`metadata`), `consolidated_through`
+`source_url`, `pdf_url`, `text_status` (`full`/`partial`/`metadata`), `text_method` (`ocr`: metin taranmış
+PDF'ten OCR ile okundu; boşsa dosyanın kendi metni), `consolidated_through`
 (metnin içerdiği son değişiklik, ör. `25/2026`), `parent_law` (tüzüğün dayanak yasası), `categories`,
 `duplicate_of` (aynı metnin başka kimlikteki kopyasıysa asıl kayıt), `chars`, `text`.
 

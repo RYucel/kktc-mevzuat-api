@@ -99,8 +99,9 @@ Kaynaklar:
   Sigortalar gibi birçok yasa **yalnızca \`mahkemeler\` kaynağındadır**; bu yüzden \`source=gov\`
   filtresini yalnızca gerektiğinde kullanın.
 - Güncellik için \`consolidated_through\` alanına bakın (metnin içerdiği son değişiklik).
-- \`mahkemeler\` kaynağındaki eski PDF'lerin bir kısmı taranmış görüntüdür; \`text_status=metadata\`
-  ise tam metin yoktur, yalnızca künye ve dosya bağlantısı vardır.
+- \`mahkemeler\` kaynağındaki eski PDF'lerin bir kısmı taranmış görüntüdür. Bunların metni OCR ile
+  okunmuştur ve harf ya da tablo hatası içerebilir; kesin alıntı için resmî PDF'e bakın.
+  \`text_status=metadata\` ise tam metin yoktur, yalnızca künye ve dosya bağlantısı vardır.
 - **Mahkeme kararları yalnızca \`mahkemeler\` kaynağındadır.**
 - Arama, \`gov\` ve yasa/tüzük/anayasa sonuçlarını hafifçe üst sıralara taşır; \`prefer=mevzuat\`
   bu avantajı belirginleştirir.

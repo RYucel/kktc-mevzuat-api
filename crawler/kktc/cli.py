@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .build import build_database, export_d1, load_d1_state, read_stats
+from . import ocr
 from .history import copy_history_into, record_versions
 from .textproc import parse_consolidation
 from .config import DATA_DIR, DB_PATH, DIST_DIR, HISTORY_PATH, MAHKEMELER_BASE, GOV_BASE, GOV_TIMEOUT, ensure_dirs
@@ -156,16 +157,40 @@ def _content_for(doc: dict[str, Any]) -> str:
     return ""
 
 
-def _merged_with_text() -> list[dict[str, Any]]:
+def _ocr_content(doc: dict[str, Any], ocr_texts: dict[str, dict[str, Any]]) -> str:
+    """OCR text for a document with no text of its own (scanned PDF); see ocr.py."""
+    entry = ocr.lookup(ocr_texts, doc)
+    if not entry:
+        return ""
+    doc.setdefault("extra", {})["extraction"] = {
+        "method": "ocr",
+        "models": entry["models"],
+        "pages": entry["pages"],
+        "empty_pages": entry["empty_pages"],
+        "looped_pages": entry["looped_pages"],
+    }
+    return entry["text"]
+
+
+def _merged_with_text(ocr_dir: Path | None = None) -> list[dict[str, Any]]:
     docs = merge_documents(_catalogs())
+    ocr_texts = ocr.load(ocr_dir or ocr.OCR_DIR)
+    if ocr_texts:
+        log.info("ocr: %d documents with OCR text available", len(ocr_texts))
+    used_ocr = 0
     for doc in docs:
         text = _content_for(doc)
+        if not text and ocr_texts:
+            text = _ocr_content(doc, ocr_texts)
+            used_ocr += bool(text)
         if text:
             doc["content"] = text
             if doc.get("type") != "karar":
                 consolidation = parse_consolidation(text)
                 if consolidation:
                     doc.setdefault("extra", {})["consolidation"] = consolidation
+    if ocr_texts:
+        log.info("ocr: text from OCR for %d documents", used_ocr)
     return docs
 
 
@@ -288,6 +313,12 @@ def cmd_hf(args: argparse.Namespace) -> None:
     print(hf_export.push(Path(args.out), args.repo, private=args.private, token=os.environ.get("HF_TOKEN")))
 
 
+def cmd_ocr_fetch(args: argparse.Namespace) -> None:
+    n = ocr.fetch(args.repo, Path(args.dir), token=os.environ.get("HF_TOKEN"))
+    texts = ocr.load(Path(args.dir))
+    log.info("ocr: %d files from %s, %d documents with text", n, args.repo, len(texts))
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="kktc",
@@ -383,6 +414,11 @@ def main(argv: list[str] | None = None) -> None:
     hf.add_argument("--repo", default=os.environ.get("HF_DATASET_REPO", ""))
     hf.add_argument("--private", action="store_true", help="create the dataset repo as private (first push only)")
     hf.set_defaults(func=cmd_hf)
+
+    oc = sub.add_parser("ocr-fetch", help="download OCR texts of scanned PDFs from the Hugging Face OCR dataset")
+    oc.add_argument("--repo", default=os.environ.get("HF_OCR_REPO", ocr.OCR_REPO))
+    oc.add_argument("--dir", default=str(ocr.OCR_DIR))
+    oc.set_defaults(func=cmd_ocr_fetch)
 
     stats = sub.add_parser("stats", help="show index statistics")
     stats.add_argument("--db", default=str(DB_PATH))
