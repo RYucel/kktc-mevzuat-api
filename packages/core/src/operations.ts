@@ -99,6 +99,19 @@ function consolidatedThrough(extra: unknown): string | null {
   return info && typeof info.through === "string" ? info.through : null;
 }
 
+/**
+ * "ocr" when the text was read from a scanned PDF by an OCR model (the build
+ * records extra.extraction.method); null for text taken from the file itself.
+ */
+export function textMethod(extra: unknown): string | null {
+  if (!extra || typeof extra !== "object") return null;
+  const info = (extra as Record<string, unknown>).extraction as { method?: unknown } | undefined;
+  return info && info.method === "ocr" ? "ocr" : null;
+}
+
+/** Shown wherever an OCR text is quoted: it may differ from the official PDF. */
+export const OCR_NOTE = "taranmış PDF'ten OCR ile okunmuş metin; harf ve rakam hatası olabilir";
+
 /** "25/2026 sayılı değişikliğe kadar" or "13.02.2024 tarihli değişikliğe kadar". */
 export function consolidationLabel(through: string | null): string | null {
   if (!through) return null;
@@ -230,7 +243,12 @@ export function mapSummary(row: StoreRow, origin: string): DocumentSummary {
     sources: parseJson(row.sources_json),
     url: `${origin}/v1/documents/${encodeURIComponent(id)}`,
   };
-  return { ...summary, citation: buildCitation(summary), consolidated_through: consolidatedThrough(extra) };
+  return {
+    ...summary,
+    citation: buildCitation(summary),
+    consolidated_through: consolidatedThrough(extra),
+    text_method: summary.text_status === "metadata" ? null : textMethod(extra),
+  };
 }
 
 /** Set once per isolate when D1's chunks_fts lacks the scope column. */
@@ -695,6 +713,7 @@ export async function searchDocuments(
       citation: summary.citation,
       consolidated_through: summary.consolidated_through,
       text_status: summary.text_status,
+      text_method: summary.text_method,
       content_chars: summary.content_chars,
       chunk_count: summary.chunk_count,
       matched_ref: matchedRef,
@@ -725,6 +744,7 @@ export async function searchDocuments(
       citation: summary.citation,
       matched_ref: asString(row.matched_ref),
       text_status: summary.text_status,
+      text_method: summary.text_method,
       score: Number(score.toFixed(6)),
     });
   }
@@ -1089,6 +1109,7 @@ export async function answerQuestion(
       url: passage.url,
       source_url: result.source_url,
       text_status: result.text_status,
+      text_method: result.text_method,
       source: result.source,
       consolidated_through: result.consolidated_through,
       excerpt: shown.startsWith("…") || shown.endsWith("…"),
@@ -1159,6 +1180,8 @@ export async function answerQuestion(
     if (params.amended !== false && top.amended_after?.length) caps.push("possibly_amended");
     // Part of the statute is missing: another article (or a later paragraph) may change the answer.
     if (top.text_status !== "full") caps.push("partial_text");
+    // OCR text: a misread digit changes a rate, a term or an article number.
+    if (top.text_method === "ocr") caps.push("ocr_text");
   }
   // verify=1: "which candidate fits best" always has a winner, even when
   // none answers. One more, cheap question about the quoted window alone.
@@ -1321,12 +1344,13 @@ const SOURCE_NAMES: Record<string, string> = { gov: "mevzuat.gov.ct.tr", mahkeme
 export function sourceLine(
   name: string,
   ref: string | null,
-  result: { source?: string | null; consolidated_through?: string | null; text_status?: string | null },
+  result: { source?: string | null; consolidated_through?: string | null; text_status?: string | null; text_method?: string | null },
 ): string {
   const article = ref ? ref.replace(/^Madde\s+/, "m.").replace(/\s*\((\d+)\/\d+\)$/, "") : null;
   const parts = [article ? `${name} ${article}` : name];
   parts.push(consolidationLabel(result.consolidated_through ?? null) ?? "güncelliği kaynakta belirtilmemiş metin");
   if (result.text_status && result.text_status !== "full") parts.push("kısmi metin");
+  if (result.text_method === "ocr") parts.push(OCR_NOTE);
   const source = result.source ? SOURCE_NAMES[result.source] ?? result.source : null;
   if (source) parts.push(source);
   return parts.join(", ");
@@ -1687,6 +1711,7 @@ const CAP_LABELS: Record<ConfidenceCap, string> = {
   possibly_amended: "metinden sonra çıkan bir değişiklik bu maddeyi değiştirmiş olabilir",
   outside_category: "seçtiğiniz konunun dışındaki bir yasadan",
   regulation_exists: "ayrıntı bu yasaya dayanan tüzükte olabilir",
+  ocr_text: "metin taranmış PDF'ten OCR ile okundu; resmî PDF'le karşılaştırın",
 };
 
 export function answerMarkdown(response: AnswerResponse): string {
@@ -1711,6 +1736,10 @@ export function answerMarkdown(response: AnswerResponse): string {
     if (quote.see_also)
       lines.push(`- **Ayrıntı için:** ${quote.see_also.title}${quote.see_also.ref ? `, ${quote.see_also.ref}` : ""} — ${quote.see_also.url}`);
     if (quote.parent_law) lines.push(`- **Dayanak yasa:** ${quote.parent_law.title} (\`${quote.parent_law.id}\`)`);
+    if (quote.text_method === "ocr")
+      lines.push(
+        `- **Uyarı:** Bu metin taranmış resmî PDF'ten OCR ile okunmuştur; harf, rakam ve tablo hatası olabilir. Oran, süre, tutar ve madde numarasını alıntılamadan önce resmî PDF'le karşılaştırın: ${quote.source_url}`,
+      );
     lines.push(`- **Güncellik:** ${consolidationLabel(quote.consolidated_through) ?? "Metnin hangi değişikliklere kadar güncel olduğu kaynakta belirtilmiyor; Resmî Gazete'den kontrol edin."}`);
     lines.push(`- **Kaynak:** ${quote.source_url}`);
     lines.push(`- **API:** ${quote.url}`);
@@ -1909,6 +1938,8 @@ export function documentMarkdown(doc: DocumentDetail, origin: string): string {
   if (doc.parties) lines.push(`- **Taraflar:** ${doc.parties}`);
   if (doc.subject) lines.push(`- **Konu:** ${doc.subject}`);
   lines.push(`- **Kaynak:** ${doc.source} — ${doc.source_url}`);
+  if (doc.text_method === "ocr")
+    lines.push(`- **Metin:** ${OCR_NOTE}; alıntılamadan önce resmî PDF'le karşılaştırın`);
   lines.push("", "> Resmî ve bağlayıcı metin için yukarıdaki kaynak bağlantısını kullanın.", "");
   if (doc.summary) lines.push(`**Özet:** ${doc.summary}`, "");
   lines.push("---", "", doc.content || "_Bu belge için tam metin henüz indekslenmemiştir._");

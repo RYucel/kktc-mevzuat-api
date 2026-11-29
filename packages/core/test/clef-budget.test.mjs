@@ -41,4 +41,25 @@ test("sourceLine: name, article, currency, source", async () => {
     sourceLine("Ceza Yasası (Fasıl 154)", "Madde 14 (2/3)", { source: "mahkemeler", consolidated_through: null, text_status: "partial" }),
     "Ceza Yasası (Fasıl 154) m.14, güncelliği kaynakta belirtilmemiş metin, kısmi metin, mevzuat.mahkemeler.net",
   );
+  assert.equal(
+    sourceLine("Balıkçı Gemileri (Değişiklik) Tüzüğü (408/2014)", "Madde 1", {
+      source: "mahkemeler",
+      consolidated_through: null,
+      text_status: "full",
+      text_method: "ocr",
+    }),
+    "Balıkçı Gemileri (Değişiklik) Tüzüğü (408/2014) m.1, güncelliği kaynakta belirtilmemiş metin, " +
+      "taranmış PDF'ten OCR ile okunmuş metin; harf ve rakam hatası olabilir, mevzuat.mahkemeler.net",
+  );
+});
+
+test("textMethod: only an OCR extraction is reported", async () => {
+  const { textMethod, mapSummary } = await import("../.test-build/operations.js");
+  assert.equal(textMethod({ extraction: { method: "ocr", pages: 3 } }), "ocr");
+  assert.equal(textMethod({ extraction: { method: "pypdf" } }), null);
+  assert.equal(textMethod(null), null);
+  const row = { id: "tuzuk-408-2014", type: "tuzuk", title: "T", source: "mahkemeler", text_status: "full",
+    extra_json: JSON.stringify({ extraction: { method: "ocr" } }) };
+  assert.equal(mapSummary(row, "https://x").text_method, "ocr");
+  assert.equal(mapSummary({ ...row, text_status: "metadata" }, "https://x").text_method, null);
 });

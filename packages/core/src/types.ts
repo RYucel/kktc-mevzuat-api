@@ -203,6 +203,8 @@ export interface SearchResult {
   citation: string;
   consolidated_through: string | null;
   text_status: string;
+  /** "ocr": text read from a scanned PDF by an OCR model (may contain errors); null otherwise. */
+  text_method: string | null;
   content_chars: number;
   chunk_count: number;
   matched_ref: string | null;
@@ -232,6 +234,8 @@ export interface SearchGroupItem {
   citation: string;
   matched_ref: string | null;
   text_status: string;
+  /** "ocr": text read from a scanned PDF by an OCR model (may contain errors); null otherwise. */
+  text_method: string | null;
   score: number;
 }
 
@@ -244,6 +248,8 @@ export interface AnswerQuote {
   url: string;
   source_url: string;
   text_status: string;
+  /** "ocr": text read from a scanned PDF by an OCR model (may contain errors); null otherwise. */
+  text_method: string | null;
   /** Where the text comes from: "gov" (mevzuat.gov.ct.tr, consolidated) or "mahkemeler". */
   source: string;
   /**
@@ -354,6 +360,8 @@ export interface DocumentSummary {
   content_chars: number;
   chunk_count: number;
   text_status: string;
+  /** "ocr": text read from a scanned PDF by an OCR model (may contain errors); null otherwise. */
+  text_method: string | null;
   updated_at: string | null;
   extra: unknown;
   sources: unknown;
@@ -455,7 +463,8 @@ export type ConfidenceCap =
   | "unverified"
   | "possibly_amended"
   | "outside_category"
-  | "regulation_exists";
+  | "regulation_exists"
+  | "ocr_text";
 
 export interface QueryRewriteInfo {
   terms: string[];

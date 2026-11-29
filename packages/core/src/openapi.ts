@@ -178,6 +178,7 @@ export function openapiDocument(origin: string): Record<string, unknown> {
                             citation: { type: "string", description: "Hazır atıf; aynen kullanın." },
                             consolidated_through: { type: ["string", "null"] },
                             text_status: { type: "string", enum: ["full", "partial", "metadata"] },
+                            text_method: { type: ["string", "null"], enum: ["ocr", null], description: "ocr: metin taranmış PDF'ten OCR ile okundu, hata içerebilir; resmî PDF'le karşılaştırın." },
                             content_chars: { type: "integer" },
                             chunk_count: { type: "integer" },
                             matched_ref: {
@@ -336,6 +337,7 @@ export function openapiDocument(origin: string): Record<string, unknown> {
                             url: { type: "string" },
                             source_url: { type: "string" },
                             text_status: { type: "string" },
+                            text_method: { type: ["string", "null"], enum: ["ocr", null], description: "ocr: metin taranmış PDF'ten OCR ile okundu, hata içerebilir; resmî PDF'le karşılaştırın." },
                             source: { type: "string", description: "gov (birleştirilmiş güncel metin) veya mahkemeler" },
                             consolidated_through: {
                               type: ["string", "null"],
@@ -600,6 +602,7 @@ export function openapiDocument(origin: string): Record<string, unknown> {
             content_chars: { type: "integer" },
             chunk_count: { type: "integer" },
             text_status: { type: "string", enum: ["full", "partial", "metadata"] },
+            text_method: { type: ["string", "null"], enum: ["ocr", null], description: "ocr: metin taranmış PDF'ten OCR ile okundu, hata içerebilir; resmî PDF'le karşılaştırın." },
             updated_at: { type: ["string", "null"] },
             extra: {},
             sources: {},
