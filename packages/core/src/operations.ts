@@ -1173,7 +1173,17 @@ export async function answerQuestion(
     // The LLM named the statutes it expects to answer, and Clef chose another one:
     // on 2026-11-10 four of the six confident wrong answers were exactly this
     // (Kira (Denetim) -> İskan Yasası, KDV -> KDV İadesi, Hayvan Refahı -> Ceza).
-    if (params.agree !== false && params.rewrite_laws !== false && rerank?.applied && rewriteDisagrees(rewriteSink[0], top.document_id, params.strong_laws === true)) caps.push("rewrite_disagrees");
+    // Not when an authoritative concept the question names has the quoted statute as its own:
+    // the cached rewrite of "milletvekili dokunulmazlığı ne zaman kaldırılır" named
+    // laws that do not exist and capped the Anayasa m.84 answer (30 Nov 2026).
+    if (
+      params.agree !== false &&
+      params.rewrite_laws !== false &&
+      rerank?.applied &&
+      rewriteDisagrees(rewriteSink[0], top.document_id, params.strong_laws === true) &&
+      !conceptBacks(params.q, top.document_id)
+    )
+      caps.push("rewrite_disagrees");
     // reg_cap=1 (measuring): a regulation under the quoted law was nearly as likely.
     if (params.reg_cap === true && regulationClose) caps.push("regulation_exists");
     // A later amendment may have changed the quoted article (regulations; OPUS-GOREVLER-4 item 11).
@@ -1689,6 +1699,13 @@ export function capConfidence(confidence: AnswerResponse["confidence"], caps: re
 }
 
 /** The rewrite named statutes (that resolved to documents) and the answer is from none of them. */
+/** An authoritative legal concept the question names has this statute as its primary one. */
+export function conceptBacks(query: string, documentId: string): boolean {
+  return matchConcepts(query).some(
+    (match) => match.concept.authoritative === true && (match.concept.primary?.includes(documentId) ?? false),
+  );
+}
+
 export function rewriteDisagrees(info: QueryRewriteInfo | undefined, documentId: string, strongOnly = false): boolean {
   if (!info || info.error) return false;
   const named = strongOnly ? (info.strong_documents ?? []) : info.documents;
