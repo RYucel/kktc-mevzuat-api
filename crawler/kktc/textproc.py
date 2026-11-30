@@ -202,7 +202,18 @@ def clean_text(text: str) -> str:
         lines.append(line)
     text = "\n".join(lines)
     text = _MULTI_NEWLINE_RE.sub("\n\n", text)
+    # Article 1 of a scanned text read as "ı." or "l." ("Kısa İsim ı. Bu Tüzük"),
+    # or behind an amending act's margin reference ("A.E. 18 1. Bu İçtüzük"):
+    # 119 statutes started at article 2 (30 Nov 2026).
+    text = _ARTICLE_ONE_RE.sub("1.", text)
+    text = _MARGIN_BEFORE_ONE_RE.sub(r"\g<pre> 1.", text)
     return text.strip()
+
+
+_ARTICLE_ONE_RE = re.compile(r"(?<![\w.])[ıl]\.(?=[ \t]+Bu[ \t]+(?:Tüzük|Yasa|Tebliğ|Yönetmelik|İçtüzük|Emirname|Kararname))")
+_MARGIN_BEFORE_ONE_RE = re.compile(
+    r"(?P<pre>(?:Kısa İsim|Kısa isim|Kısa Ad)\b[^\n]{0,200}?)(?:[ \t]+(?:A\.[ \t]?E\.?|R\.[ \t]?G\.?|Ek|EK)[ \t]?[IVX\d]+)+[ \t]+1\.(?=[ \t]+Bu[ \t])"
+)
 
 
 def _looks_like_heading(line: str) -> bool:
@@ -760,7 +771,15 @@ def _toc_entry_end(text: str, start: int) -> Optional[int]:
         prev_num = int(re.search(r"\d{1,4}", prev.group(0)).group(0))
         num = int(re.search(r"\d{1,4}", match.group(0)).group(0))
         restarts = num + 2 < prev_num and prev_num > 10
-        if not restarts and match.start() - prev.end() <= 300:
+        # An index has no article text between its entries; the short first
+        # articles of the KKTC Anayasası (1-9, each a sentence or two) were
+        # taken for one and deleted (30 Nov 2026).
+        gap = text[prev.end() : match.start()]
+        body_between = any(
+            len(line) > 150 or (len(line) > 60 and line.rstrip().endswith((".", ";", ":")))
+            for line in gap.split("\n")
+        )
+        if not restarts and not body_between and match.start() - prev.end() <= 300:
             current.append(match)
         else:
             clusters.append(current)
@@ -789,6 +808,16 @@ def _strip_toc(text: str) -> str:
             for cand in _article_candidates(text[preamble.end():]):
                 body_start = cand["pos"] + preamble.end()
                 break
+    if body_start is None:
+        # An index of headings and page numbers only (KKTC Anayasası): the first
+        # "Madde 1" after it, with a sentence of its own, starts the body. The
+        # restart search below took "1. maddesi" inside article 9 and dropped
+        # articles 1-9 (30 Nov 2026).
+        first = _article_candidates(text[region_start:])[:2]
+        if first and first[0]["num"] == 1 and first[0]["priority"] == 0:
+            end = region_start + (first[1]["pos"] if len(first) > 1 else len(text) - region_start)
+            if any(len(line) > 80 for line in text[region_start + first[0]["pos"] : end].split("\n")):
+                body_start = region_start + first[0]["pos"]
     if body_start is None:
         restart = _find_restart(text[region_start:])
         if restart is not None:

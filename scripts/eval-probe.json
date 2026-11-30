@@ -1,0 +1,27 @@
+{
+  "_comment": "Güvenilirlik sondası (30.11.2026): bugün görülen hata türlerini hedefleyen sorular. (1) Kavram karşılığı olmayan konular (Anayasa): sorgu yeniden yazımı yanlış yasaya götürebilir. (2) Bir tetikleyiciyle başlayıp başka anlama gelen kelimeler (harcama/harç, ihracat/ihraç, aracılığıyla/araç, yönetici). (3) Başlığı madde satırının üstünde duran maddeler. (4) OCR ile okunan tüzükler. (5) KKTC mevzuatının cevaplamadığı sorular (doğru davranış: confidence low). Beklenen maddeler 29.11.2026 verisinde elle doğrulandı; düzeltme için değil, ölçmek için.",
+  "cases": [
+    {"q": "Cumhuriyet Meclisi kaç milletvekilinden oluşur?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 77", "must": ["elli milletvekilinden"], "set": "concept-less"},
+    {"q": "Kaç yaşında oy kullanma hakkı kazanılır?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 68", "alt": [{"expect": "yasa-5-1976", "ref": "Madde 8"}], "must": ["onsekiz yaşını", "On sekiz yaşını"], "set": "concept-less"},
+    {"q": "Cumhurbaşkanı kaç yıllığına seçilir?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 99", "must": ["beş yıllık"], "set": "concept-less"},
+    {"q": "Polis mahkeme kararı olmadan evime girip arama yapabilir mi?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 20", "must": ["konuta girilemez"], "set": "concept-less"},
+    {"q": "Deniz kenarındaki kıyılar özel kişilere ait olabilir mi?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 38", "must": ["Devletin hüküm ve tasarrufu"], "set": "concept-less"},
+    {"q": "Anayasanın hangi kuralları değiştirilemez?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 9", "must": ["değiştirilemez"], "set": "concept-less"},
+    {"q": "KKTC'nin resmi dili nedir?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 2", "must": ["Resmi dil Türkçe"], "set": "concept-less"},
+    {"q": "Çalışanların grev hakkı Anayasada güvence altında mı?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 54", "must": ["grev hakkına sahiptir"], "set": "concept-less"},
+    {"q": "Bakanlar Kurulu hangi konularda yasa gücünde kararname çıkarabilir?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 112", "must": ["Ekonomik konularda"], "set": "concept-less"},
+    {"q": "Meclis seçimleri kaç yılda bir yapılır?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 79", "must": ["beş yılda bir"], "set": "concept-less"},
+    {"q": "Kamu harcamalarını hangi kurum denetler?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 132", "alt": [{"expect": "yasa-18-1978", "ref": "Madde 3"}], "must": ["Sayıştay"], "set": "false-friend"},
+    {"q": "İhracat yapan firmaya devlet ne kadar destek verir?", "expect": "tuzuk-ihracati-tesvik-tuzugu", "ref": "Madde 6", "must": ["ihracat bedelinin"], "set": "false-friend"},
+    {"q": "Sayıştay hangi kurumların hesaplarını denetler?", "expect": "yasa-18-1978", "ref": "Madde 3", "must": ["kamu idarelerinin"], "set": "false-friend"},
+    {"q": "Ana ve baba çocuklarının vasisi olur mu?", "expect": "yasa-fasil-277", "ref": "Madde 6", "must": ["müşterek vasisi olur"], "set": "heading"},
+    {"q": "Yurttaşlık kazanma kararları Resmi Gazetede yayımlanır mı?", "expect": "yasa-25-1993", "ref": "Madde 23", "must": ["Resmi Gazete'de yayımlanır"], "set": "heading"},
+    {"q": "Maden ocağı işletme imtiyazı en fazla kaç yıl için verilir?", "expect": "yasa-fasil-270", "ref": "Madde 24", "must": ["elli yılı aşmamak"], "set": "heading"},
+    {"q": "Milletvekilliği hangi hallerde sona erer?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 85", "must": ["milletvekilliği sona erer"], "set": "heading"},
+    {"q": "Kat irtifakı kurmak için tapu dairesine hangi belgeler verilir?", "expect": "tuzuk-23-2011", "ref": "Madde 4", "alt": [{"expect": "yasa-35-2010"}], "must": ["belgelerin"], "set": "ocr"},
+    {"q": "Kat irtifakı belgeleri kimin önünde imzalanır?", "expect": "tuzuk-23-2011", "ref": "Madde 5", "must": ["Tapu memuru önünde"], "set": "ocr"},
+    {"q": "Almanya'da milletvekili dokunulmazlığı nasıl kaldırılır?", "unanswerable": true, "set": "unanswerable"},
+    {"q": "Yunanistan'da cumhurbaşkanı kaç yıllığına seçilir?", "unanswerable": true, "set": "unanswerable"},
+    {"q": "Mars'ta arsa satın almak için hangi izin gerekir?", "unanswerable": true, "set": "unanswerable"}
+  ]
+}

@@ -245,7 +245,8 @@ export const LEGAL_CONCEPTS: LegalConcept[] = [
   {
     id: "kat-mulkiyeti",
     label: "Kat mülkiyeti ve site yönetimi",
-    triggers: ["kat mulkiyet", "aidat", "apartman", "site yonetim", "ortak gider", "yonetici"],
+    // "yonetici" alone sent every manager question here (şirket, okul, banka yöneticisi)
+    triggers: ["kat mulkiyet", "aidat", "apartman", "site yonetim", "ortak gider", "apartman yonetici", "site yonetici", "bina yonetici"],
     expand: ["kat mülkiyeti", "aidat", "apartman", "site", "ortak gider", "yönetici", "bağımsız bölüm"],
     primary: ["yasa-35-2010"],
   },
@@ -404,11 +405,18 @@ export function matchConcepts(query: string, limit = 3): ConceptMatch[] {
 function startsWord(text: string, trigger: string): boolean {
   let at = text.indexOf(trigger);
   while (at >= 0) {
-    if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1])) return true;
+    if ((at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1])) && !FALSE_FRIENDS.some((word) => text.startsWith(word, at))) return true;
     at = text.indexOf(trigger, at + 1);
   }
   return false;
 }
+
+/**
+ * Words that start with a trigger but mean something else (folded): "harç" in
+ * "harcama", "ihraç" in "ihracat", "araç" in "aracılığıyla", "rehin" in "rehine".
+ * Found by matching every trigger against the corpus vocabulary (30 Nov 2026).
+ */
+const FALSE_FRIENDS = ["harcam", "ihracat", "aracilig", "aracilik", "rehine", "imaret", "primer", "primary"];
 
 /** Concepts mentioned in the query, most specific first. */
 export function detectConcepts(query: string, limit = 3): LegalConcept[] {

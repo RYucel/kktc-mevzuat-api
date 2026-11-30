@@ -362,3 +362,25 @@ def test_heading_above_an_article_line_belongs_to_that_article() -> None:
     assert articles["Madde 2"].startswith("Yasama Dokunulmazlığı\n\nMadde 2")
     assert articles["Madde 1"].rstrip().endswith("Meclis Başkanından oluşur.")
     assert articles["Madde 3"].startswith("ÜÇÜNCÜ BÖLÜM\n\nMilletvekilliğinin Sona Ermesi\n\nMadde 3")
+
+
+def test_short_first_articles_after_a_heading_only_index_are_kept() -> None:
+    # KKTC Anayasası: "İÇİNDEKİLER" lists headings and pages only; articles 1-9 are a sentence or two each
+    index = "İÇİNDEKİLER\n\n" + "".join(f"Başlık {n} .................................. {n}\n" for n in range(1, 12)) + "\n"
+    body = "".join(
+        f"Başlık {n}\n\nMadde {n}\n\n({1}) Bu madde {n} numaralı kuralı koyar ve Devlet organlarını bağlayan temel ilkeyi açıklar.\n\n"
+        for n in range(1, 12)
+    )
+    body = body.replace("Madde 9\n\n(1) Bu madde 9", "Madde 9\n\nBu Anayasanın 1. maddesi ile 2. maddesinin kuralları değiştirilemez; madde 9")
+    refs = [c.ref for c in chunk_document(index + body, "anayasa") if c.kind == "article"]
+    assert refs[:3] == ["Madde 1", "Madde 2", "Madde 3"] and "Madde 9" in refs
+
+
+def test_article_one_read_as_a_letter_or_behind_a_margin_reference() -> None:
+    assert clean_text("Kısa İsim ı. Bu Tüzük, Deneme Tüzüğü olarak isimlendirilir.") == "Kısa İsim 1. Bu Tüzük, Deneme Tüzüğü olarak isimlendirilir."
+    assert clean_text("Kısa İsim\nl. Bu Yasa, Deneme Yasası olarak isimlendirilir.").endswith("1. Bu Yasa, Deneme Yasası olarak isimlendirilir.")
+    assert clean_text("Kısa İsim 5.5.2014 R.G. 107 Ek IV A.E. 18 1. Bu İçtüzük, Meclis İçtüzüğü olarak isimlendirilir.").startswith(
+        "Kısa İsim 5.5.2014 1. Bu İçtüzük"
+    )
+    # a margin reference on the line above stays where it is
+    assert clean_text("Kısa İsim . A.E.324\n1. Bu Tüzük, Su Tüzüğü olarak isimlendirilir.") == "Kısa İsim . A.E.324\n1. Bu Tüzük, Su Tüzüğü olarak isimlendirilir."

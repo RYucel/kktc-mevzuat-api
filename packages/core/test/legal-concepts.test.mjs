@@ -28,3 +28,15 @@ test("only authoritative concepts back their statute", async () => {
   // "aile" has yasa-1-1998 as primary but is not authoritative
   assert.ok(!conceptBacks("boşanma davası nasıl açılır", "yasa-1-1998"));
 });
+
+test("words that only start like a trigger do not match it", () => {
+  const ids = (q) => detectConcepts(q).map((c) => c.id);
+  assert.ok(!ids("kamu harcamalarının denetimi").includes("vergi"));
+  assert.ok(!ids("ihracat teşviki nasıl alınır").includes("kamu-gorevlisi"));
+  assert.ok(!ids("başvuru elektronik posta aracılığıyla yapılır mı").includes("trafik"));
+  assert.ok(!ids("şirket yöneticisinin sorumluluğu").includes("kat-mulkiyeti"));
+  assert.ok(ids("harç ne kadar").includes("vergi"));
+  assert.ok(ids("memur ihraç cezası").includes("kamu-gorevlisi"));
+  assert.ok(ids("aracın muayenesi ne zaman yapılır").includes("trafik"));
+  assert.ok(ids("apartman yöneticisi aidat toplayabilir mi").includes("kat-mulkiyeti"));
+});
