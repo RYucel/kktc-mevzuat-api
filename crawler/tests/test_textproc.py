@@ -349,3 +349,16 @@ def test_form_with_a_capitals_title_after_entry_into_force_is_an_annex() -> None
     chunks = chunk_document(text, "tuzuk")
     assert [c.ref for c in chunks if c.kind == "article"] == ["Madde 1", "Madde 2", "Madde 3"]
     assert any(c.kind == "annex" and "MÜRACAAT FORMASI" in c.text for c in chunks)
+
+
+def test_heading_above_an_article_line_belongs_to_that_article() -> None:
+    # KKTC Anayasası: "Yasama Dokunulmazlığı" ended article 83, so article 84 never said "dokunulmazlık"
+    text = (
+        "Başkanlık Divanı\n\nMadde 1\n\n(1) Cumhuriyet Meclisi Başkanlık Divanı, milletvekilleri arasından seçilen bir Meclis Başkanından oluşur.\n\n"
+        "Yasama Dokunulmazlığı\n\nMadde 2\n\n(1) Milletvekilleri, Cumhuriyet Meclisi çalışmalarındaki oy ve sözlerinden sorumlu tutulamazlar.\n\n"
+        "ÜÇÜNCÜ BÖLÜM\n\nMilletvekilliğinin Sona Ermesi\n\nMadde 3\n\n(1) Milletvekilinin ölümü hallerinde milletvekilliği sona erer.\n"
+    )
+    articles = {c.ref: c.text for c in chunk_document(text, "anayasa") if c.kind == "article"}
+    assert articles["Madde 2"].startswith("Yasama Dokunulmazlığı\n\nMadde 2")
+    assert articles["Madde 1"].rstrip().endswith("Meclis Başkanından oluşur.")
+    assert articles["Madde 3"].startswith("ÜÇÜNCÜ BÖLÜM\n\nMilletvekilliğinin Sona Ermesi\n\nMadde 3")
