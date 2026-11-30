@@ -676,6 +676,28 @@ def _article_candidates(text: str) -> list[dict]:
 
 
 def _select_article_sequence(candidates: list[dict]) -> list[dict]:
+    """Increasing article starts, from the first start at 1-3.
+
+    A tüzük heading "Madde 3 Altında Yapılan Tüzük" is a candidate 3 before
+    the real article 1; starting there dropped articles 1 and 2 and with them
+    the whole split (OCR tüzük, 30 Nov 2026). So the start moves to a lower
+    number that comes before the start's next article.
+    """
+    starts = [i for i, c in enumerate(candidates) if 1 <= c["num"] <= 3]
+    if not starts:
+        return []
+    i = starts[0]
+    while True:
+        num = candidates[i]["num"]
+        nxt = next((k for k in range(i + 1, len(candidates)) if num < candidates[k]["num"] <= num + 10), len(candidates))
+        lower = next((k for k in range(i + 1, nxt) if 1 <= candidates[k]["num"] < num), None)
+        if lower is None:
+            break
+        i = lower
+    return _increasing_from(candidates[i:])
+
+
+def _increasing_from(candidates: list[dict]) -> list[dict]:
     """Keep the monotonically increasing article starts and drop TOC noise."""
     accepted: list[dict] = []
     last_num = 0
@@ -888,6 +910,9 @@ def _strip_numbered_toc(text: str) -> str:
                 and cand["pos"] < 0.5 * len(text)
                 # ... is a dense, mostly increasing list ...
                 and statistics.median(gaps) < 150
+                # ... without article bodies in it (an OCR tüzük whose annex
+                # lists followed seven real articles lost them, 30 Nov 2026) ...
+                and sum(1 for g in gaps if g > 1000) <= 0.05 * len(gaps)
                 and increasing >= 0.8
                 # ... and the body after it is spaced like articles and
                 # numbered up to roughly where the index ended. A numbered
