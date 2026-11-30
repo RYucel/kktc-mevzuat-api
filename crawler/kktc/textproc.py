@@ -973,6 +973,33 @@ _IN_FORCE_RE = re.compile(r"yürürlüğe\s+gir", re.I)
 _FORM_FIELD_RE = re.compile(r"\.{6,}|(?:\.\s?){8,}")
 
 
+_MARGIN_REF_AFTER_RE = re.compile(r"\s*(?:A\.?\s?E\b|R\.?\s?G\b|\d{1,2}[./]\d{1,2}[./]\d{2,4})")
+
+
+def _form_after_in_force(text: str, selected: list[dict], idx: int) -> Optional[int]:
+    """Where a form starts after the entry-into-force sentence of article idx, if one does."""
+    start = selected[idx]["pos"]
+    end = selected[idx + 1]["pos"] if idx + 1 < len(selected) else len(text)
+    sentence = _IN_FORCE_RE.search(text, start, end)
+    if sentence is None:
+        return None
+    stop = text.find(".", sentence.end(), end)
+    para = text.find("\n\n", stop if stop >= 0 else sentence.end(), end)
+    if para < 0:
+        return None
+    rest = text[para:end]
+    if len(rest) <= 400 or re.match(r"\s*\(\d+\)", rest):
+        return None
+    # "Ek 1 Proje Sözleşme Örneği" right after the sentence, or form fields
+    annex = _ANNEX_RE.search(text, para, min(end, para + 40))
+    # "EK III\n\nA.E. 620\n\n13.4.2010": a margin reference to an amending act, not an annex
+    if annex is not None and _MARGIN_REF_AFTER_RE.match(text, annex.end()):
+        annex = None
+    if annex is not None or len(_FORM_FIELD_RE.findall(rest)) >= 2:
+        return annex.start() if annex is not None else para + 2
+    return None
+
+
 def _cut_annexes(text: str, selected: list[dict]) -> tuple[list[dict], Optional[int]]:
     """Stop the article sequence at the annexes that follow the last article.
 
@@ -982,15 +1009,27 @@ def _cut_annexes(text: str, selected: list[dict]) -> tuple[list[dict], Optional[
     to the entry-into-force article, and where the annex text starts.
     """
     in_force = None
+    in_force_all: list[int] = []
     for idx, cand in enumerate(selected):
         head = text[cand["pos"] : cand["pos"] + 260]
         if "Yürürlüğe Giriş" in head or "YÜRÜRLÜĞE GİRİŞ" in head or _IN_FORCE_RE.search(head):
             in_force = idx
-    if in_force is None or in_force == len(selected) - 1:
+            in_force_all.append(idx)
+    if in_force is None:
         return selected, None
+    # A form or sample contract printed right after the entry-into-force
+    # sentence ran into that article, and its numbered clauses became articles
+    # 12-15 of the Mimarlar Odası Vize Tüzüğü (30 Nov 2026). A clause of such a
+    # contract may itself say "yürürlüğe girer", so every candidate is tried.
+    for idx in in_force_all:
+        cut = _form_after_in_force(text, selected, idx)
+        if cut is not None:
+            return selected[: idx + 1], cut
     start = selected[in_force]["pos"]
     sentence = _IN_FORCE_RE.search(text, start)
     search_from = text.find(".", sentence.end()) + 1 if sentence else start + 20
+    if in_force == len(selected) - 1:
+        return selected, None
     marker = _ANNEX_RE.search(text, search_from)
     following = selected[in_force + 1 :]
     if marker and marker.start() <= following[0]["pos"] + 40:
