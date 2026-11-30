@@ -22,6 +22,13 @@ export interface LegalConcept {
   primary?: string[];
   /** Specific concepts outrank generic ones (e.g. kıdem > tazminat). */
   weight?: number;
+  /**
+   * The primary statute is the only one that rules on the concept (parliamentary
+   * immunity: the Anayasa), so an answer quoted from it is not capped when the
+   * LLM rewrite named other laws. Most concepts must not set this: in the eval
+   * sets a concept's primary is the wrong statute for 26 of 70 questions.
+   */
+  authoritative?: boolean;
 }
 
 export const LEGAL_CONCEPTS: LegalConcept[] = [
@@ -344,6 +351,7 @@ export const LEGAL_CONCEPTS: LegalConcept[] = [
     ],
     primary: ["anayasa-kktc-anayasasi"],
     weight: 2,
+    authoritative: true,
   },
   {
     id: "askerlik",

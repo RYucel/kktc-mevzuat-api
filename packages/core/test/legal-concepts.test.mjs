@@ -15,3 +15,16 @@ test("parliamentary immunity questions go to the Anayasa", () => {
     assert.deepEqual(concepts[0].primary, ["anayasa-kktc-anayasasi"]);
   }
 });
+
+test("a named concept backs its primary statute against a disagreeing rewrite", async () => {
+  const { conceptBacks } = await import("../.test-build/operations.js");
+  assert.ok(conceptBacks("milletvekili dokunulmazlığı ne zaman kaldırılır", "anayasa-kktc-anayasasi"));
+  assert.ok(!conceptBacks("milletvekili dokunulmazlığı ne zaman kaldırılır", "yasa-56-1983"));
+  assert.ok(!conceptBacks("Gönyeli kesimhane", "yasa-1-1998"));
+});
+
+test("only authoritative concepts back their statute", async () => {
+  const { conceptBacks } = await import("../.test-build/operations.js");
+  // "aile" has yasa-1-1998 as primary but is not authoritative
+  assert.ok(!conceptBacks("boşanma davası nasıl açılır", "yasa-1-1998"));
+});
