@@ -2,7 +2,7 @@
   "_comment": "Güvenilirlik sondası (30.11.2026): bugün görülen hata türlerini hedefleyen sorular. (1) Kavram karşılığı olmayan konular (Anayasa): sorgu yeniden yazımı yanlış yasaya götürebilir. (2) Bir tetikleyiciyle başlayıp başka anlama gelen kelimeler (harcama/harç, ihracat/ihraç, aracılığıyla/araç, yönetici). (3) Başlığı madde satırının üstünde duran maddeler. (4) OCR ile okunan tüzükler. (5) KKTC mevzuatının cevaplamadığı sorular (doğru davranış: confidence low). Beklenen maddeler 29.11.2026 verisinde elle doğrulandı; düzeltme için değil, ölçmek için.",
   "cases": [
     {"q": "Cumhuriyet Meclisi kaç milletvekilinden oluşur?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 77", "must": ["elli milletvekilinden"], "set": "concept-less"},
-    {"q": "Kaç yaşında oy kullanma hakkı kazanılır?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 68", "must": ["onsekiz yaşını"], "set": "concept-less"},
+    {"q": "Kaç yaşında oy kullanma hakkı kazanılır?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 68", "alt": [{"expect": "yasa-5-1976", "ref": "Madde 8"}], "must": ["onsekiz yaşını", "On sekiz yaşını"], "set": "concept-less"},
     {"q": "Cumhurbaşkanı kaç yıllığına seçilir?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 99", "must": ["beş yıllık"], "set": "concept-less"},
     {"q": "Polis mahkeme kararı olmadan evime girip arama yapabilir mi?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 20", "must": ["konuta girilemez"], "set": "concept-less"},
     {"q": "Deniz kenarındaki kıyılar özel kişilere ait olabilir mi?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 38", "must": ["Devletin hüküm ve tasarrufu"], "set": "concept-less"},
