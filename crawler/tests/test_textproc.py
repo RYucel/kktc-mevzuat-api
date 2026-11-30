@@ -324,3 +324,28 @@ def test_margin_reference_after_entry_into_force_is_not_an_annex() -> None:
     )
     refs = [c.ref for c in chunk_document(text, "tuzuk") if c.kind == "article"]
     assert refs == ["Madde 1", "Madde 2", "Madde 3", "Madde 4"]
+
+
+def test_transitional_text_after_entry_into_force_stays_in_the_article() -> None:
+    # consolidated laws: "(a) ..." paragraphs or "YEDİNCİ KISIM GEÇİCİ KURALLAR" are law, not an annex
+    text = (
+        "Kısa İsim 1. Bu Yasa, Sendikalar Yasası olarak isimlendirilir.\n\n"
+        "Tefsir 2. Bu Yasada metin başka türlü gerektirmedikçe; “Bakanlık” Çalışma Bakanlığını anlatır.\n\n"
+        "Yürürlüğe Giriş 3. Bu Yasa, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n\n"
+        "(a) Bu Yasa gereğince yürürlükten kaldırılan Yasa gereğince kayıtlı bulunan sendikalar, bu Yasa uyarınca kayıtlı sayılır. " * 6
+    )
+    chunks = chunk_document(text, "yasa")
+    assert not [c for c in chunks if c.kind == "annex"]
+
+
+def test_form_with_a_capitals_title_after_entry_into_force_is_an_annex() -> None:
+    text = (
+        "Kısa İsim 1. Bu Tüzük, Motorlu Araçlar (Değişiklik) Tüzüğü olarak isimlendirilir.\n\n"
+        "Esas Tüzüğün Değiştirilmesi 2. Esas Tüzük, ekli forma kaldırılmak suretiyle değiştirilir.\n\n"
+        "Yürürlüğe Giriş 3. Bu Tüzük, 1 Mart 2020 tarihinden başlayarak yürürlüğe girer.\n\n"
+        "300\n\nMOTORLU ARAÇ DEVRETME MÜRACAAT FORMASI\n\n"
+        + "Kayıt No: ............................................................\n\n" * 8
+    )
+    chunks = chunk_document(text, "tuzuk")
+    assert [c.ref for c in chunks if c.kind == "article"] == ["Madde 1", "Madde 2", "Madde 3"]
+    assert any(c.kind == "annex" and "MÜRACAAT FORMASI" in c.text for c in chunks)
