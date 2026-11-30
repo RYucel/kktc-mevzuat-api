@@ -353,7 +353,7 @@ export function openapiDocument(origin: string): Record<string, unknown> {
                       confidence: { type: "string", enum: ["high", "medium", "low"] },
                       confidence_caps: {
                         type: "array",
-                        items: { type: "string", enum: ["regulation", "rewrite_disagrees", "partial_text"] },
+                        items: { type: "string", enum: ["regulation", "rewrite_disagrees", "partial_text", "ocr_text", "unreranked"] },
                         description: "'high' güvenin neden 'medium'a düşürüldüğü.",
                       },
                       concepts: { type: "array", items: { type: "object" } },

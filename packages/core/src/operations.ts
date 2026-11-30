@@ -1192,6 +1192,10 @@ export async function answerQuestion(
     if (top.text_status !== "full") caps.push("partial_text");
     // OCR text: a misread digit changes a rate, a term or an article number.
     if (top.text_method === "ocr") caps.push("ocr_text");
+    // Clef failed (daily Workers AI quota, timeout): the ranking is search order and
+    // nothing checked that the passage answers. Measured 30 Nov 2026 with the quota
+    // spent (21 of 153 questions reranked): 31 of 63 "high" answers were wrong.
+    if (rerank && rerank.applied === false && rerank.error) caps.push("unreranked");
   }
   // verify=1: "which candidate fits best" always has a winner, even when
   // none answers. One more, cheap question about the quoted window alone.
@@ -1729,6 +1733,7 @@ const CAP_LABELS: Record<ConfidenceCap, string> = {
   outside_category: "seçtiğiniz konunun dışındaki bir yasadan",
   regulation_exists: "ayrıntı bu yasaya dayanan tüzükte olabilir",
   ocr_text: "metin taranmış PDF'ten OCR ile okundu; resmî PDF'le karşılaştırın",
+  unreranked: "sıralama modeli şu an kullanılamadı; alıntının soruyu cevapladığı doğrulanmadı",
 };
 
 export function answerMarkdown(response: AnswerResponse): string {

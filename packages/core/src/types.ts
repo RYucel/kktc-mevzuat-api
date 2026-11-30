@@ -453,7 +453,8 @@ export interface StatsResponse {
  * rewrite_disagrees: the answer is from none of the statutes the LLM named;
  * partial_text: the statute's text is incomplete (partial download or scan);
  * foreign_jurisdiction: the question asks about another country (lowered to "low");
- * outside_category: the answer is from a statute outside the category the user chose.
+ * outside_category: the answer is from a statute outside the category the user chose;
+ * unreranked: the reranker (Clef) failed (daily quota, timeout), so nothing checked the passage.
  */
 export type ConfidenceCap =
   | "regulation"
@@ -464,7 +465,8 @@ export type ConfidenceCap =
   | "possibly_amended"
   | "outside_category"
   | "regulation_exists"
-  | "ocr_text";
+  | "ocr_text"
+  | "unreranked";
 
 export interface QueryRewriteInfo {
   terms: string[];
