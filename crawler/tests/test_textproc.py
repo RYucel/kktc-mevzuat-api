@@ -298,3 +298,29 @@ def test_enabling_article_in_the_heading_is_not_article_3() -> None:
     )
     refs = [c.ref for c in chunk_document(text, "tuzuk") if c.kind == "article"]
     assert refs == ["Madde 1", "Madde 2", "Madde 3"]
+
+
+def test_sample_contract_after_entry_into_force_is_an_annex() -> None:
+    # The contract's clauses 12-15 were cited as articles 12-15 of the Mimarlar Odası Vize Tüzüğü
+    contract = "\n\n".join(f"{n}. MADDE {n} BAŞLIĞI:\n\nBu sözleşmenin {n}'inci hükmü taraflarca kabul edilir ve uygulanır." for n in range(1, 16))
+    text = (
+        "Kısa İsim 1. Bu Tüzük, Vize Tüzüğü olarak isimlendirilir.\n\n"
+        "Tefsir 2. Bu Tüzükte metin başka türlü gerektirmedikçe; “Oda” Mimarlar Odasını anlatır.\n\n"
+        "Yürürlüğe Giriş 3. Bu Tüzük Resmi Gazete'de yayınlandığı tarihten başlayarak yürürlüğe girer.\n\n"
+        "Ek 1 Proje Sözleşme Örneği\n\n" + contract
+    )
+    chunks = chunk_document(text, "tuzuk")
+    assert [c.ref for c in chunks if c.kind == "article"] == ["Madde 1", "Madde 2", "Madde 3"]
+    assert chunks[3].kind == "annex" and chunks[3].text.startswith("Ek 1 Proje")
+
+
+def test_margin_reference_after_entry_into_force_is_not_an_annex() -> None:
+    text = (
+        "Kısa İsim 1. Bu Tüzük, Su Ürünleri Tüzüğü olarak isimlendirilir.\n\n"
+        "Tefsir 2. Bu Tüzükte metin başka türlü gerektirmedikçe; “Bakanlık” Tarım Bakanlığını anlatır.\n\n"
+        "Yürürlükten Kaldırma 3. Bu Tüzüğün yürürlüğe girdiği tarihten başlayarak eski Tüzük yürürlükten kaldırılır.\n\n"
+        "EK III\n\nA.E. 620\n\n13.4.2010\n\nR.G.60 " + "Eski Tüzük kuralları saklıdır ve uygulanmaya devam eder. " * 10 + "\n\n"
+        "Yürürlüğe Giriş 4. Bu Tüzük, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
+    )
+    refs = [c.ref for c in chunk_document(text, "tuzuk") if c.kind == "article"]
+    assert refs == ["Madde 1", "Madde 2", "Madde 3", "Madde 4"]
