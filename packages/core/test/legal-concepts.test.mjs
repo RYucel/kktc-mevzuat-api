@@ -40,3 +40,10 @@ test("words that only start like a trigger do not match it", () => {
   assert.ok(ids("aracın muayenesi ne zaman yapılır").includes("trafik"));
   assert.ok(ids("apartman yöneticisi aidat toplayabilir mi").includes("kat-mulkiyeti"));
 });
+
+test("a gun or animal licence is not a building permit", () => {
+  const ids = (q) => detectConcepts(q).map((c) => c.id);
+  assert.ok(!ids("ruhsatsız tabanca taşımanın cezası").includes("imar"));
+  assert.ok(!ids("damızlık aygır ruhsatı ne zamana kadar geçerli").includes("imar"));
+  assert.ok(ids("inşaat ruhsatı almadan ev yapılabilir mi").includes("imar"));
+});
