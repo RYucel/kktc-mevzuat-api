@@ -973,30 +973,73 @@ _IN_FORCE_RE = re.compile(r"yürürlüğe\s+gir", re.I)
 _FORM_FIELD_RE = re.compile(r"\.{6,}|(?:\.\s?){8,}")
 
 
-_MARGIN_REF_AFTER_RE = re.compile(r"\s*(?:A\.?\s?E\b|R\.?\s?G\b|\d{1,2}[./]\d{1,2}[./]\d{2,4})")
+_MARGIN_REF_AFTER_RE = re.compile(r"\s*(?:[IVX]+\b\s*)?(?:A\.?\s?E\b|R\.?\s?G\b|\d{1,2}[./]\d{1,2}[./]\d{2,4})")
+
+
+# The opening line of an annex: "EK", "Ek-1", "BİRİNCİ CETVEL", "I. CETVEL", "ÖRNEK 1", "FORM NO. 1".
+_ANNEX_HEAD_RE = re.compile(
+    r"^(?:\d{1,4}[ \t]+)?(?:(?:[IVX]+\.?|BİRİNCİ|İKİNCİ|ÜÇÜNCÜ|DÖRDÜNCÜ|\d\.)[ \t]*)?"
+    r"(?:E[Kk](?:LER)?(?=$|[ \t:\-–‘'\"(.]|[A-Z0-9])|CETVEL|CEDVEL|Cetvel|ÖRNEK|FORM|Form[ \t]+No)"
+)
+_IN_FORCE_VERB_RE = re.compile(r"yürürlüğe\s+gir(?:er|ecek|mektedir)", re.I)
+# Page furniture of the consolidated PDFs, skipped before the annex heading.
+_FURNITURE_TOKEN_RE = re.compile(
+    r"\d{1,4}|Merkezi|Mevzuat|Dairesi|Yüksek|Mahkeme|https?://\S+|Tel:|!\[[^\]]*\]|\.+|\d\.A\.E\.\s?\d{1,4}/\d{4}"
+)
+
+
+def _is_furniture(line: str) -> bool:
+    """Page furniture of the consolidated PDFs: page numbers, "Merkezi Mevzuat Dairesi https://... Tel: 227 17 01"."""
+    return bool(line) and len(line) <= 160 and all(_FURNITURE_TOKEN_RE.fullmatch(tok) for tok in line.split())
+
+
+def _form_title(line: str) -> bool:
+    """An all-capitals form or table title: "MOTORLU ARAÇ DEVRETME MÜRACAAT FORMASI", not "YEDİNCİ KISIM"."""
+    line = re.sub(r"^\d{1,4}[ \t]+", "", line)
+    letters = [c for c in line if c.isalpha()]
+    if len(line.split()) < 3 or len(letters) < 12 or re.search(r"KISIM|BÖLÜM|GEÇİCİ|MADDE", line):
+        return False
+    return sum(c.isupper() for c in letters) >= 0.8 * len(letters)
 
 
 def _form_after_in_force(text: str, selected: list[dict], idx: int) -> Optional[int]:
-    """Where a form starts after the entry-into-force sentence of article idx, if one does."""
+    """Where an annex starts right after the entry-into-force sentence of article idx, if one does.
+
+    Only an annex heading counts ("EK", "CETVEL", "ÖRNEK 1", "FORM NO. 1"), after page
+    furniture: transitional articles, amending acts' notes or "(a) ..." paragraphs that
+    follow the sentence in consolidated texts are law, not annex.
+    """
     start = selected[idx]["pos"]
     end = selected[idx + 1]["pos"] if idx + 1 < len(selected) else len(text)
-    sentence = _IN_FORCE_RE.search(text, start, end)
+    # the sentence, not the "Yürürlüğe Giriş" heading
+    sentence = _IN_FORCE_VERB_RE.search(text, start, end)
     if sentence is None:
         return None
     stop = text.find(".", sentence.end(), end)
-    para = text.find("\n\n", stop if stop >= 0 else sentence.end(), end)
-    if para < 0:
+    para = text.find("\n", stop if stop >= 0 else sentence.end(), end)
+    if para < 0 or end - para <= 400:
         return None
-    rest = text[para:end]
-    if len(rest) <= 400 or re.match(r"\s*\(\d+\)", rest):
-        return None
-    # "Ek 1 Proje Sözleşme Örneği" right after the sentence, or form fields
-    annex = _ANNEX_RE.search(text, para, min(end, para + 40))
-    # "EK III\n\nA.E. 620\n\n13.4.2010": a margin reference to an amending act, not an annex
-    if annex is not None and _MARGIN_REF_AFTER_RE.match(text, annex.end()):
-        annex = None
-    if annex is not None or len(_FORM_FIELD_RE.findall(rest)) >= 2:
-        return annex.start() if annex is not None else para + 2
+    pos = para
+    for _ in range(8):
+        while pos < end and text[pos] in " \t\n":
+            pos += 1
+        line_end = text.find("\n", pos, end)
+        line = text[pos : line_end if line_end >= 0 else end].strip()
+        if not line:
+            return None
+        head = _ANNEX_HEAD_RE.match(line)
+        if head is None and _form_title(line) and (
+            len(_FORM_FIELD_RE.findall(text, pos, end)) >= 2 or text.count("|", pos, end) >= 6
+        ):
+            return pos
+        if head is not None:
+            # "EK III\n\nA.E. 620": a margin reference to an amending act
+            return None if _MARGIN_REF_AFTER_RE.match(text, pos + head.end()) else pos
+        # page furniture, or a short leftover such as the margin heading "Giriş"
+        short_leftover = len(line) <= 40 and not re.match(r"\(|\d{1,4}[A-Z]?\.\s", line) and not line.endswith((".", ";", ":"))
+        if not (_is_furniture(line) or short_leftover) or line_end < 0:
+            return None
+        pos = line_end
     return None
 
 
