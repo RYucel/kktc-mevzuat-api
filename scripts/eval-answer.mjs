@@ -44,6 +44,8 @@ if (sets.includes("keywords")) cases.push(...load("eval-keywords.json").map((c) 
 if (sets.includes("holdout")) cases.push(...load("eval-holdout.json").map((c) => ({ ...c, set: c.set ? `holdout-${c.set}` : "holdout" })));
 // Second holdout (22 Nov 2026), same rules.
 if (sets.includes("holdout2")) cases.push(...load("eval-holdout2.json").map((c) => ({ ...c, set: "holdout2" })));
+// Reliability probe (30 Nov 2026): the failure kinds found that day, by set.
+if (sets.includes("probe")) cases.push(...load("eval-probe.json").map((c) => ({ ...c, set: `probe-${c.set ?? "other"}` })));
 const seen = new Set();
 cases = cases.filter((c) => (seen.has(c.q) ? false : seen.add(c.q)));
 
@@ -202,7 +204,9 @@ for (const [n, c] of cases.entries()) {
     }
   }
   rows.push(row);
-  console.log(`${String(n + 1).padStart(3)} ${marks.join("")}  ${c.q}`);
+  const first = row.variants[variants[0]];
+  const got = first?.top ? `${first.top.doc} ${first.top.ref ?? ""} ${first.confidence}${first.caps?.length ? ` [${first.caps.join(",")}]` : ""}` : (first?.confidence ?? "-");
+  console.log(`${String(n + 1).padStart(3)} ${marks.join("")}  ${c.q}  -> ${got}`);
 }
 
 const pct = (x, n) => (n ? `${((x / n) * 100).toFixed(1)}%` : "–");
