@@ -253,7 +253,8 @@ export const LEGAL_CONCEPTS: LegalConcept[] = [
   {
     id: "imar-cevre",
     label: "İmar, yapı ve çevre",
-    triggers: ["imar", "ruhsat", "kacak yapi", "cevre", "atik", "gurultu"],
+    // "ruhsat" alone took gun, shop and drug licences here ("ruhsatsız tabanca", 30 Nov 2026)
+    triggers: ["imar", "yapi ruhsat", "insaat ruhsat", "bina ruhsat", "kacak yapi", "cevre", "atik", "gurultu"],
     expand: ["imar", "ruhsat", "kaçak yapı", "çevre", "atık", "gürültü", "yapı denetimi"],
     primary: ["yasa-55-1989", "yasa-18-2012"],
   },
@@ -268,7 +269,7 @@ export const LEGAL_CONCEPTS: LegalConcept[] = [
   {
     id: "imar",
     label: "İmar ve yapı",
-    triggers: ["imar", "ruhsat", "kacak yapi", "yapi denetimi"],
+    triggers: ["imar", "yapi ruhsat", "insaat ruhsat", "bina ruhsat", "kacak yapi", "yapi denetimi"],
     expand: ["imar", "ruhsat", "kaçak yapı", "yapı denetimi"],
     primary: ["yasa-55-1989"],
     weight: 3,
