@@ -354,11 +354,11 @@ def test_form_with_a_capitals_title_after_entry_into_force_is_an_annex() -> None
 def test_heading_above_an_article_line_belongs_to_that_article() -> None:
     # KKTC Anayasası: "Yasama Dokunulmazlığı" ended article 83, so article 84 never said "dokunulmazlık"
     text = (
-        "Başkanlık Divanı\n\nMadde 83\n\n(1) Cumhuriyet Meclisi Başkanlık Divanı, milletvekilleri arasından seçilen bir Meclis Başkanından oluşur.\n\n"
-        "Yasama Dokunulmazlığı\n\nMadde 84\n\n(1) Milletvekilleri, Cumhuriyet Meclisi çalışmalarındaki oy ve sözlerinden sorumlu tutulamazlar.\n\n"
-        "ÜÇÜNCÜ BÖLÜM\n\nMilletvekilliğinin Sona Ermesi\n\nMadde 85\n\n(1) Milletvekilinin ölümü hallerinde milletvekilliği sona erer.\n"
+        "Başkanlık Divanı\n\nMadde 1\n\n(1) Cumhuriyet Meclisi Başkanlık Divanı, milletvekilleri arasından seçilen bir Meclis Başkanından oluşur.\n\n"
+        "Yasama Dokunulmazlığı\n\nMadde 2\n\n(1) Milletvekilleri, Cumhuriyet Meclisi çalışmalarındaki oy ve sözlerinden sorumlu tutulamazlar.\n\n"
+        "ÜÇÜNCÜ BÖLÜM\n\nMilletvekilliğinin Sona Ermesi\n\nMadde 3\n\n(1) Milletvekilinin ölümü hallerinde milletvekilliği sona erer.\n"
     )
     articles = {c.ref: c.text for c in chunk_document(text, "anayasa") if c.kind == "article"}
-    assert articles["Madde 84"].startswith("Yasama Dokunulmazlığı\n\nMadde 84")
-    assert articles["Madde 83"].rstrip().endswith("Meclis Başkanından oluşur.")
-    assert articles["Madde 85"].startswith("ÜÇÜNCÜ BÖLÜM\n\nMilletvekilliğinin Sona Ermesi\n\nMadde 85")
+    assert articles["Madde 2"].startswith("Yasama Dokunulmazlığı\n\nMadde 2")
+    assert articles["Madde 1"].rstrip().endswith("Meclis Başkanından oluşur.")
+    assert articles["Madde 3"].startswith("ÜÇÜNCÜ BÖLÜM\n\nMilletvekilliğinin Sona Ermesi\n\nMadde 3")
