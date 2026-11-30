@@ -37,6 +37,8 @@
     {"q": "aidat", "expect": "yasa-35-2010"},
     {"q": "imar", "expect": "yasa-55-1989"},
     {"q": "çevre", "expect": "yasa-18-2012"},
-    {"q": "kamu ihalesi", "expect": "yasa-20-2016"}
+    {"q": "kamu ihalesi", "expect": "yasa-20-2016"},
+    {"q": "milletvekili dokunulmazlığı ne zaman kaldırılır", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 84"},
+    {"q": "yasama dokunulmazlığı", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 84"}
   ]
 }

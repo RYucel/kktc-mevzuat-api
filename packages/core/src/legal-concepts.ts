@@ -330,6 +330,22 @@ export const LEGAL_CONCEPTS: LegalConcept[] = [
     weight: 2,
   },
   {
+    // "milletvekili dokunulmazlığı ne zaman kaldırılır" matched no concept, and the
+    // query rewrite sent it to the Olağanüstü Durum Yasası (30 Nov 2026).
+    id: "yasama-dokunulmazligi",
+    label: "Yasama dokunulmazlığı ve milletvekilliği",
+    triggers: ["dokunulmazl", "yasama sorumsuzl", "milletvekilligi dus", "milletvekilliginin dus", "milletvekilliginin sona"],
+    expand: [
+      "yasama dokunulmazlığı",
+      "milletvekilleri",
+      "tutuklanamaz ve yargılanamaz",
+      "suçüstü",
+      "milletvekilliğinin sona ermesi",
+    ],
+    primary: ["anayasa-kktc-anayasasi"],
+    weight: 2,
+  },
+  {
     id: "askerlik",
     label: "Askerlik",
     triggers: ["askerlik", "bedelli", "askere"],
