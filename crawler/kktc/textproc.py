@@ -927,6 +927,29 @@ def _strip_numbered_toc(text: str) -> str:
     return text
 
 
+def _heading_start(text: str, pos: int, floor: int) -> int:
+    """Start of the heading lines right above an article line that has none of its own.
+
+    Up to three heading lines ("ÜÇÜNCÜ BÖLÜM", "Cumhuriyet Meclisinin Bilgi Edinme ...",
+    "Genel Olarak Bilgi Edinme ve Denetleme Yetkisi") separated by blank lines;
+    a line of article text above them ends the search.
+    """
+    line_start = text.rfind("\n", 0, pos) + 1
+    if text[line_start:pos].strip():
+        return pos  # the heading is already on the article's line ("Kısa İsim 1. ...")
+    new_start, cursor, taken = pos, line_start, 0
+    while taken < 3 and cursor > floor:
+        end = cursor - 1
+        while end > floor and text[end - 1] in " \t\n":
+            end -= 1
+        begin = text.rfind("\n", floor, end) + 1
+        line = text[begin:end].strip()
+        if begin <= floor or not line or not (_looks_like_title(line, max_words=12) or _SECTION_RE.match(line)):
+            break
+        new_start, cursor, taken = begin, begin, taken + 1
+    return new_start
+
+
 def split_articles(text: str) -> list[Chunk]:
     """Split a consolidated law text into article chunks.
 
@@ -950,9 +973,18 @@ def split_articles(text: str) -> list[Chunk]:
             part.ref = "Başlangıç"
             chunks.append(part)
 
+    # A heading printed on its own line above "Madde 84" belongs to article 84,
+    # not to the end of article 83 ("Yasama Dokunulmazlığı" in the Anayasa).
+    starts = [cand["pos"] for cand in selected]
+    for idx in range(1, len(selected)):
+        if not selected[idx]["title"]:
+            moved = _heading_start(text, starts[idx], selected[idx - 1]["pos"])
+            # keep the previous article's text: "Madde 1\n\nKısa İsim\n\nMadde 2" is a heading of article 1
+            if len(text[starts[idx - 1] : moved].strip()) >= 60:
+                starts[idx] = moved
     for idx, cand in enumerate(selected):
-        start = cand["pos"]
-        end = selected[idx + 1]["pos"] if idx + 1 < len(selected) else (annex_start if annex_start is not None else len(text))
+        start = starts[idx]
+        end = starts[idx + 1] if idx + 1 < len(selected) else (annex_start if annex_start is not None else len(text))
         body = text[start:end].strip()
         if len(body) < 20:
             continue
