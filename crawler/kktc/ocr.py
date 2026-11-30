@@ -97,6 +97,40 @@ def _margin_only(line: str) -> bool:
     return len(re.sub(r"[\s|.,;:\-–]+|\b(?:Ve|ve)\b", "", rest)) <= 2
 
 
+_REF_WORD = re.compile(r"[A-Z.]*\.[A-Z.]*[:.,]?\d*|E[Kk]:?|III?|Ve|VE")
+_NUM_CELL = re.compile(r"(\d{1,3}[A-Z]?)[ \t]*[.\-–]")
+_NUM_START = re.compile(r"\d{1,3}[A-Z]?[ \t]*[.\-–](?:[ \t]|$)")
+
+
+def _heading(cell: str) -> str:
+    """The heading words of a margin cell: "Kısa isim 2,2,2001 Ve" -> "Kısa isim", "Kısa İsim R.G." -> "Kısa İsim"."""
+    words = [
+        w for w in cell.split()
+        if (re.search(r"[A-Za-zÇĞİÖŞÜçğıöşü]", w) or re.fullmatch(r"\d{1,3}[A-Z]?\.", w)) and not _REF_WORD.fullmatch(w)
+    ]
+    while words and words[-1] in ("Ve", "ve", "VE"):
+        words.pop()
+    return " ".join(words)
+
+
+def _article_row(cells: list[str]) -> str:
+    """Join a margin-table row so the splitter sees "Kısa İsim 1. Bu Tüzük".
+
+    The OCR model puts the number in a cell of its own ("Kısa İsmi | 1- | Bu Tüzük")
+    or after a heading cell holding margin leftovers ("Kısa İsim .84- .105- . | 1. Bu
+    Tüzük"); in both the article went unseen (30 Nov 2026).
+    """
+    for idx, cell in enumerate(cells[:3]):
+        num = _NUM_CELL.fullmatch(cell)
+        if num and idx + 1 < len(cells):
+            head = " ".join(_heading(c) for c in cells[:idx] if _heading(c))
+            return f"{head} | {num.group(1)}. {' | '.join(cells[idx + 1:])}" if head else f"{num.group(1)}. {' | '.join(cells[idx + 1:])}"
+        if idx > 0 and _NUM_START.match(cell):
+            head = " ".join(_heading(c) for c in cells[:idx] if _heading(c))
+            return f"{head} | {' | '.join(cells[idx:])}" if head else " | ".join(cells[idx:])
+    return " | ".join(cells)
+
+
 def normalize_margins(text: str) -> str:
     """Undo the OCR layout of the Resmî Gazete margin so the article splitter sees "Kısa İsim 1. Bu Tüzük".
 
@@ -109,8 +143,10 @@ def normalize_margins(text: str) -> str:
     out: list[str] = []
     for line in text.split("\n"):
         # a reference stack ends with "Ve" ("27/6/2011 EK III A.E 337 Ve 4.8.2003 ..."): a line of its own
-        if _margin_only(line) or line.strip() in ("Ve", "ve", "VE"):
+        if _margin_only(line) or line.strip().strip("*") in ("Ve", "ve", "VE"):
             continue
+        # OCR reads article 1 as "ı." or "l." ("Kısa İsim ı. Bu Tüzük")
+        line = re.sub(r"(?<![\w.])[ıl]\.(?=[ \t]+Bu[ \t])", "1.", line)
         line = _REF_RUN.sub(" ", line)
         line = _REF_BEFORE_ARTICLE.sub("", line)
         # two-column margin table: "Kısa İsim | 1. Bu Tüzük", "1. | Bu Tüzük", " | Bu Tüzük"
@@ -121,7 +157,7 @@ def normalize_margins(text: str) -> str:
                 cells.pop(0)
             while cells and not cells[-1]:
                 cells.pop()
-            line = " | ".join(cells)
+            line = _article_row(cells)
         line = re.sub(r"(?<![\w./])(?<!Madde )(?<!MADDE )(?<!“)(?<!\")(\d{1,3}[A-Z]?)[ \t]*[-–][ \t]+(?=[A-ZÇĞİÖŞÜ\"“(])", r"\1. ", line)
         line = re.sub(r"(?<![\w./])(\d{1,3}[A-Z]?)\.(?=[A-ZÇĞİÖŞÜ][a-zçğıöşü])", r"\1. ", line)
         line = re.sub(r"[ \t]{2,}", " ", line).strip()

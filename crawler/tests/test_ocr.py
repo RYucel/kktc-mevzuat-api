@@ -130,3 +130,28 @@ def test_stray_ve_from_a_reference_stack_is_dropped() -> None:
     out = ocr.normalize_margins(text)
     assert "Ve" not in out.split()
     assert "isimlendirilir.\n\nEsas Tüzüğün" in out
+
+
+def test_number_in_a_cell_of_its_own() -> None:
+    text = (
+        "Kısa İsmi | 1- | Bu Tüzük “Kat Mülkiyeti” Tüzüğü olarak isimlendirilir.\n\n"
+        "Kapsamı | 2- | Bu Tüzük aşağıdaki konuları kapsar.\n\n"
+        "Tefsir | 3- | Bu Tüzükte metin başka türlü gerekmedikçe; “Bakanlık” Bayındırlık Bakanlığını anlatır.\n"
+    )
+    out = ocr.normalize_margins(text)
+    assert out.startswith("Kısa İsmi | 1. Bu Tüzük")
+    assert [r.split()[1] for r in _articles(out)] == ["1", "2", "3"]
+
+
+def test_margin_leftovers_in_the_heading_cell() -> None:
+    text = (
+        "Kısa isim 2,2,2001 Ve | 1. Bu Tüzük, 2013 Değirmenlik Belediyesi İhale (Değişiklik) Tüzüğü olarak isimlendirilir.\n\n"
+        "Kısa İsim R.G. | 1. Bu Tüzük, Deneme Tüzüğü olarak isimlendirilir.\n\n"
+        "Esas Tüzüğün 4. | “Genel Kurul’un Oluşumu | 10. Genel Kurul en yüksek karar organıdır.\n\n"
+        "Kısa İsim ı. Bu Tüzük, Tapu Tüzüğü olarak isimlendirilir.\n"
+    )
+    out = ocr.normalize_margins(text).split("\n\n")
+    assert out[0].startswith("Kısa isim | 1. Bu Tüzük, 2013")
+    assert out[1].startswith(("Kısa İsim | 1. Bu Tüzük, Deneme", "Kısa İsim 1. Bu Tüzük, Deneme"))
+    assert out[2].startswith("Esas Tüzüğün 4. “Genel Kurul’un Oluşumu | 10. Genel")
+    assert out[3].startswith("Kısa İsim 1. Bu Tüzük, Tapu")

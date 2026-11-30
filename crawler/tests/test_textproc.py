@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from kktc.textproc import (
     Chunk,
+    chunk_document,
     clean_text,
     extract_number,
     extract_year,
@@ -282,3 +283,18 @@ def test_long_article_keeps_its_heading_with_the_text() -> None:
 
     parts = _split_long("Tefsir\n\n2. " + "Bu Yasada metin başka türlü gerektirmedikçe tanım. " * 80, limit=1200)
     assert parts[0].startswith("Tefsir\n\n2.") and len(parts[0]) > 120
+
+
+def test_enabling_article_in_the_heading_is_not_article_3() -> None:
+    # "Madde 3 Altında Yapılan Tüzük" came first, so articles 1 and 2 were dropped
+    text = (
+        "TAPU VE KADASTRO DAİRESİ (HARÇ VE ÜCRETLER) YASASI\n\n"
+        "Madde 3 Altında Yapılan Tüzük\n\n"
+        "Bakanlar Kurulu, Yasanın 3'üncü maddesinin verdiği yetkiye dayanarak aşağıdaki Tüzüğü yapar.\n\n"
+        "Kısa İsim 1. Bu Tüzük, Tapu ve Kadastro Dairesi (Harçlar ve Ücretler) (Değişiklik) Tüzüğü olarak isimlendirilir.\n\n"
+        "Esas Tüzüğe Ekli Cetvelin Değiştirilmesi 2. Esas Tüzük, ekli Cetvel kaldırılmak ve yerine aşağıdaki yeni Cetvel konmak suretiyle değiştirilir.\n\n"
+        "Yürürlüğe Giriş 3. Bu Tüzük, Resmi Gazete'de yayımlandığı tarihten itibaren yürürlüğe girer.\n\n"
+        "EK\n\nCETVEL\n\n1. Her dilekçe için kabul harcı 90.-\n\n2. Dilekçedeki her parsel için 20.-\n"
+    )
+    refs = [c.ref for c in chunk_document(text, "tuzuk") if c.kind == "article"]
+    assert refs == ["Madde 1", "Madde 2", "Madde 3"]
