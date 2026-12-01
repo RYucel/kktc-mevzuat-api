@@ -41,6 +41,13 @@ def _key(name: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def _same_words(a: list[str], b: list[str]) -> bool:
+    """Word by word, one a prefix of the other, at least five letters shared (endüstri/endüstrisi)."""
+    if len(a) != len(b) or len(a) < 2:
+        return False
+    return all(x == y or (min(len(x), len(y)) >= 5 and (x.startswith(y) or y.startswith(x))) for x, y in zip(a, b))
+
+
 class LawIndex:
     """Laws (type yasa) by normalized title and by id."""
 
@@ -57,12 +64,22 @@ class LawIndex:
 
     def by_name(self, name: str) -> Optional[str]:
         key = _key(name)
-        # Strip leading words that are not part of the name ("Bakanlar Kurulu, ...").
+        # Strip leading words that are not part of the name ("Bakanlar Kurulu, ...");
+        # at each step also the same words up to a suffix ("Turizm Endüstrisi Teşvik"
+        # in the regulation, "Turizm Endüstri Teşvik" as the law's title). Without
+        # that, stripping went on to "Teşvik Yasası" and the wrong law (30 Nov 2026).
         words = key.split()
         for start in range(len(words)):
-            ids = self.by_key.get(" ".join(words[start:]))
+            rest = words[start:]
+            ids = self.by_key.get(" ".join(rest))
             if ids:
                 return ids[0] if len(ids) == 1 else sorted(ids, key=len)[0]
+            # Not on a remnant such as "Şirketleri Yasası" (Lisanslı Harita Kadastro
+            # ... Şirketleri Yasası is not the Şirketler Yasası).
+            if len(rest) >= 3:
+                fuzzy = {doc_id for other, ids in self.by_key.items() if _same_words(rest, other.split()) for doc_id in ids}
+                if len(fuzzy) == 1:
+                    return fuzzy.pop()
         return None
 
     def by_number(self, number: str, year: str) -> Optional[str]:
