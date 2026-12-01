@@ -37,3 +37,22 @@ def test_name_only_header():
 
 def test_unknown_parent():
     assert parent_law("Sayı : 850", LAWS) is None
+
+
+def test_a_suffix_in_the_law_name_does_not_send_the_regulation_elsewhere():
+    laws = LawIndex(
+        [
+            ("yasa-16-1987", "Turizm Endüstri Teşvik Yasası"),
+            ("yasa-47-2000", "Teşvik Yasası"),
+            ("yasa-fasil-113", "Şirketler Yasası"),
+            ("yasa-58-2006", "Lisanslı Harita Kadastro Büroları ve Şirketleri Yasası"),
+        ]
+    )
+    head = (
+        "İTHAL GÜMRÜK VERGİSİ MUAFİYET TÜZÜĞÜ TURİZM ENDÜSTRİSİ TEŞVİK YASASI (16/1987, 67/1988 Sayılı Yasalar) "
+        "Madde 13 ve 14 Altında Yapılan Tüzük"
+    )
+    assert parent_law(head, laws) == "yasa-16-1987"
+    # a two-word remnant is not matched by suffix: the number decides
+    head = "LİSANSLI HARİTA KADASTRO MÜHENDİSLİK BÜROLARI VE ŞİRKETLERİ YASASI (58/2006) (Madde 4 (2))"
+    assert parent_law(head, laws) == "yasa-58-2006"
