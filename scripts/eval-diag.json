@@ -16,7 +16,8 @@
    "must": [
     "% 100’e kadar ilave"
    ],
-   "set": "tuzuk"
+   "set": "tuzuk",
+   "parent": "yasa-50-1983"
   },
   {
    "q": "Vizesi iptal edilen yabancıdan ülkeyi ne zaman terk etmesi istenir?",
@@ -25,7 +26,8 @@
    "must": [
     "aynı gün içerisinde ülkeden çıkış yapması istenir"
    ],
-   "set": "tuzuk"
+   "set": "tuzuk",
+   "parent": "yasa-fasil-105"
   },
   {
    "q": "Yurt dışında üretilen bir ilacı ithal etmek için tescil gerekir mi?",
@@ -34,7 +36,8 @@
    "must": [
     "Tescili yapılmamış ilaç ithal edilemez"
    ],
-   "set": "tuzuk"
+   "set": "tuzuk",
+   "parent": "yasa-fasil-254"
   },
   {
    "q": "İşlenmiş bir gıdaya organik denebilmesi için tarımsal içeriğinin ne kadarı organik olmalıdır?",
@@ -43,7 +46,8 @@
    "must": [
     "% 95"
    ],
-   "set": "tuzuk"
+   "set": "tuzuk",
+   "parent": "yasa-20-2018"
   }
  ]
 }

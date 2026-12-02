@@ -215,6 +215,13 @@ for (const [n, c] of cases.entries()) {
     console.log(`      docs: ${seen.slice(0, 6).join(" | ")}`);
     console.log(`      children: ${JSON.stringify(first.rerank.children ?? null)}`);
   }
+  if (c.set === "diag") {
+    // Where search itself puts the expected statute and its parent law.
+    const res = await fetch(`${base}/v1/search?q=${encodeURIComponent(c.q)}&limit=50`).then((r) => r.json()).catch(() => null);
+    const ids = (res?.results ?? []).map((r) => r.id);
+    const at = (id) => (id ? (ids.indexOf(id) >= 0 ? ids.indexOf(id) + 1 : "yok") : "-");
+    console.log(`      search: ${c.expect} @${at(c.expect)}  parent ${c.parent ?? "-"} @${at(c.parent)}  top: ${ids.slice(0, 5).join(", ")}`);
+  }
 }
 
 const pct = (x, n) => (n ? `${((x / n) * 100).toFixed(1)}%` : "–");
