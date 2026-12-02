@@ -45,6 +45,7 @@ if (sets.includes("holdout")) cases.push(...load("eval-holdout.json").map((c) =>
 // Second holdout (22 Nov 2026), same rules.
 if (sets.includes("holdout2")) cases.push(...load("eval-holdout2.json").map((c) => ({ ...c, set: "holdout2" })));
 // Reliability probe (30 Nov 2026): the failure kinds found that day, by set.
+if (sets.includes("diag")) cases.push(...load("eval-diag.json").map((c) => ({ ...c, set: "diag" })));
 if (sets.includes("probe")) cases.push(...load("eval-probe.json").map((c) => ({ ...c, set: `probe-${c.set ?? "other"}` })));
 const seen = new Set();
 cases = cases.filter((c) => (seen.has(c.q) ? false : seen.add(c.q)));
@@ -207,6 +208,13 @@ for (const [n, c] of cases.entries()) {
   const first = row.variants[variants[0]];
   const got = first?.top ? `${first.top.doc} ${first.top.ref ?? ""} ${first.confidence}${first.caps?.length ? ` [${first.caps.join(",")}]` : ""}` : (first?.confidence ?? "-");
   console.log(`${String(n + 1).padStart(3)} ${marks.join("")}  ${c.q}  -> ${got}`);
+  // debug=1 variants: the documents Clef ranked and the regulation step, for diagnosis.
+  if (first?.rerank?.debug_candidates) {
+    const seen = [];
+    for (const x of first.rerank.debug_candidates) if (!seen.some((s) => s.startsWith(x.document_id))) seen.push(`${x.document_id} ${x.probability}`);
+    console.log(`      docs: ${seen.slice(0, 6).join(" | ")}`);
+    console.log(`      children: ${JSON.stringify(first.rerank.children ?? null)}`);
+  }
 }
 
 const pct = (x, n) => (n ? `${((x / n) * 100).toFixed(1)}%` : "–");

@@ -1,0 +1,49 @@
+{
+ "_comment": "geçici tanı seti, PR'a girmez",
+ "cases": [
+  {
+   "q": "Beş yıldızlı bir otelin sınıflandırma belgesi için ne kadar harç ödenir?",
+   "expect": "yasa-fasil-138",
+   "ref": "Madde 24",
+   "must": [
+    "5 yıldızlı otel 20,000.-TL"
+   ]
+  },
+  {
+   "q": "BRT ihalesi süren bir işte yeni ihale yapmadan ne kadar ek iş verilebilir?",
+   "expect": "tuzuk-1997-bayrak-radyo-televizyon-kurumu-satin-alma-tuzugu",
+   "ref": "Madde 19A",
+   "must": [
+    "% 100’e kadar ilave"
+   ],
+   "set": "tuzuk"
+  },
+  {
+   "q": "Vizesi iptal edilen yabancıdan ülkeyi ne zaman terk etmesi istenir?",
+   "expect": "tuzuk-ikamet-izinleri-ve-vizeler-tuzugu",
+   "ref": "Madde 10",
+   "must": [
+    "aynı gün içerisinde ülkeden çıkış yapması istenir"
+   ],
+   "set": "tuzuk"
+  },
+  {
+   "q": "Yurt dışında üretilen bir ilacı ithal etmek için tescil gerekir mi?",
+   "expect": "tuzuk-ilac-uretimi-ruhsati-tescili-ve-ihraci-ile-ilgili-tuzuk",
+   "ref": "Madde 9",
+   "must": [
+    "Tescili yapılmamış ilaç ithal edilemez"
+   ],
+   "set": "tuzuk"
+  },
+  {
+   "q": "İşlenmiş bir gıdaya organik denebilmesi için tarımsal içeriğinin ne kadarı organik olmalıdır?",
+   "expect": "tuzuk-organik-urunlerin-etiketlenmesi-tuzugu",
+   "ref": "Madde 5",
+   "must": [
+    "% 95"
+   ],
+   "set": "tuzuk"
+  }
+ ]
+}
