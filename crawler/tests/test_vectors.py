@@ -228,3 +228,16 @@ def test_question_units_carry_only_the_questions(tmp_path: Path) -> None:
     assert len(out) == 1
     assert out[0]["text"] == "Vergi ne zaman ödenir? Gecikirse ceza var mı?"
     assert (out[0]["doc_id"], out[0]["ord"], out[0]["ref"]) == (target["doc_id"], target["ord"], target["ref"])
+
+
+def test_prioritise_puts_ocr_texts_after_regulations() -> None:
+    # OCR laws pushed every regulation out of the index (29 Nov 2026)
+    units = [
+        {"doc_id": "yasa-1-1980", "ord": 1, "type": "yasa", "source": "mahkemeler", "year": 1980, "ocr": True, "text": "a"},
+        {"doc_id": "tuzuk-2-2001", "ord": 1, "type": "tuzuk", "source": "gov", "year": 2001, "ocr": False, "text": "b"},
+        {"doc_id": "yasa-3-2010", "ord": 1, "type": "yasa", "source": "gov", "year": 2010, "ocr": False, "text": "c"},
+    ]
+    kept = vectors.prioritise(units, limit=2)
+    assert [u["doc_id"] for u in kept] == ["yasa-3-2010", "tuzuk-2-2001"]
+    assert all("ocr" not in u for u in kept)
+    assert all("ocr" not in u for u in vectors.prioritise(units, limit=5))

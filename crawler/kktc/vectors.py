@@ -136,7 +136,7 @@ def build_units(db_path: Path, fmt: int = 1, questions: Optional[dict[str, list[
         conn.execute(
             f"SELECT id, type, title, source, year, json_extract(extra_json, '$.duplicate_of') AS duplicate_of, "
             "json_extract(extra_json, '$.display_title') AS display, json_extract(extra_json, '$.card') AS card, "
-            "json_extract(extra_json, '$.parent_law') AS parent "
+            "json_extract(extra_json, '$.parent_law') AS parent, json_extract(extra_json, '$.extraction.method') AS method "
             f"FROM documents WHERE type IN ({','.join('?' * len(LEGISLATION))}) "
             "AND text_status IN ('full', 'partial')",
             LEGISLATION,
@@ -193,6 +193,7 @@ def build_units(db_path: Path, fmt: int = 1, questions: Optional[dict[str, list[
                     "type": doc["type"],
                     "source": doc["source"],
                     "year": doc["year"],
+                    "ocr": doc["method"] == "ocr",
                     "text": text,
                 }
             )
@@ -222,18 +223,26 @@ def build_units(db_path: Path, fmt: int = 1, questions: Optional[dict[str, list[
 
 
 def prioritise(units: list[dict[str, Any]], limit: int = MAX_VECTORS) -> list[dict[str, Any]]:
-    """Keep the index under the free-tier size: constitution, laws, then regulations."""
-    if len(units) <= limit:
-        return units
+    """Keep the index under the free-tier size: constitution, laws, regulations, then OCR texts.
+
+    Texts read by OCR from scanned PDFs (25 Nov 2026) come last. Ranked as laws
+    they took the budget's last ~5,800 places and pushed every regulation out
+    of the index (tuzuk: 5,823 vectors on 23 Nov, 0 from 29 Nov), so questions
+    answered by a regulation lost the vector channel. They stay in the
+    full-text search.
+    """
     rank = {"anayasa": 0, "yasa": 1, "tuzuk": 2}
-    # Within a type: consolidated texts first, then the newest statutes (old
-    # regulations are the most often replaced), then document order.
-    ordered = sorted(
-        units,
-        key=lambda u: (rank.get(u["type"], 9), u["source"] != "gov", -(u.get("year") or 0), u["doc_id"], u["ord"]),
-    )
-    log.warning("vectors: %d units exceed the %d-vector budget; %d left out", len(units), limit, len(units) - limit)
-    return ordered[:limit]
+    if len(units) > limit:
+        # Within a type: consolidated texts first, then the newest statutes (old
+        # regulations are the most often replaced), then document order.
+        units = sorted(
+            units,
+            key=lambda u: (bool(u.get("ocr")), rank.get(u["type"], 9), u["source"] != "gov", -(u.get("year") or 0), u["doc_id"], u["ord"]),
+        )
+        log.warning("vectors: %d units exceed the %d-vector budget; %d left out", len(units), limit, len(units) - limit)
+        units = units[:limit]
+    # "ocr" only orders the budget; the exported unit stays as before.
+    return [{k: v for k, v in u.items() if k != "ocr"} for u in units]
 
 
 def export_units(
