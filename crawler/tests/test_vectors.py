@@ -181,8 +181,9 @@ def test_format_2_carries_the_statute_context(tmp_path: Path) -> None:
 
 
 def test_max_vectors_by_dimensions() -> None:
-    assert vectors.max_vectors(192) == 24739
-    assert vectors.max_vectors(128) == 37109
+    # (10M included x 0.95 - 2M trial-index reserve) / dims
+    assert vectors.max_vectors(192) == 39062
+    assert vectors.max_vectors(128) == 58593
 
 
 def test_sync_splits_a_batch_that_is_too_big() -> None:
@@ -241,3 +242,12 @@ def test_prioritise_puts_ocr_texts_after_regulations() -> None:
     assert [u["doc_id"] for u in kept] == ["yasa-3-2010", "tuzuk-2-2001"]
     assert all("ocr" not in u for u in kept)
     assert all("ocr" not in u for u in vectors.prioritise(units, limit=5))
+
+
+def test_vector_budget_stays_inside_the_included_storage() -> None:
+    # Workers Paid includes 10 million stored dimensions; the main index plus
+    # the 128-dimension trial index (13,809 units on 3 Dec 2026) must fit.
+    main = vectors.max_vectors(vectors.DIMS) * vectors.DIMS
+    trial = 13_809 * vectors.NEXT_DIMS
+    assert main + trial <= vectors.STORED_DIMS_INCLUDED * 0.95
+    assert vectors.max_vectors(vectors.DIMS) > 24_739  # more than the free-tier cap
