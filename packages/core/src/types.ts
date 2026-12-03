@@ -120,6 +120,8 @@ export interface SearchParams {
   semantic_weight?: number;
   /** Trained query adapter before the article-vector lookup: 0 off, 1 full, between: blend with the plain query (default 0.7). */
   adapter?: number;
+  /** Strip Turkish inflectional endings from query words before the prefix search ("vizesi" -> "vize"); default false, measuring. */
+  stem?: boolean;
   /** Use the synthetic-question vectors as a third fusion channel (default false; measuring). */
   questions?: boolean;
   /** Weight of the question channel in rank fusion (default 1). */
