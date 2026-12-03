@@ -384,3 +384,87 @@ def test_article_one_read_as_a_letter_or_behind_a_margin_reference() -> None:
     )
     # a margin reference on the line above stays where it is
     assert clean_text("Kısa İsim . A.E.324\n1. Bu Tüzük, Su Tüzüğü olarak isimlendirilir.") == "Kısa İsim . A.E.324\n1. Bu Tüzük, Su Tüzüğü olarak isimlendirilir."
+
+
+def test_article_with_dash() -> None:
+    # Tebliğ layout "Madde – 1" (tuzuk-248-2019 had no articles)
+    text = (
+        "Kurum aşağıdaki Tebliği yapar:\nKısa İsim\nMadde – 1\nBu Tebliğ “Deneme Tebliği” olarak isimlendirilir.\n\n"
+        "Amaç\nMadde – 2\nBu Tebliğ, numara taşınabilirliği hizmet sürecine ilişkin usulleri düzenler.\n\n"
+        "Yürürlük\nMadde – 3\nBu Tebliğ yayımı tarihinde yürürlüğe girer.\n"
+    )
+    assert [c.ref for c in chunk_document(text, "tuzuk")] == ["Madde 1", "Madde 2", "Madde 3"]
+
+
+# Amending regulations (3 Dec 2026): headings that name the amended provision,
+# article numbers the OCR ran into them, and quoted new articles. Each case is
+# a document whose split was wrong before.
+
+
+def _refs(text: str) -> list[str]:
+    return [c.ref for c in chunk_document(text, "tuzuk") if c.kind == "article"]
+
+
+_KISA = "Kısa İsim 1. Bu Tüzük, Deneme (Değişiklik) Tüzüğü olarak isimlendirilir ve Esas Tüzük ile birlikte okunur.\n\n"
+_YURURLUK = "Yürürlüğe Giriş 4. Bu Tüzük, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
+
+
+def test_amending_heading_with_digits_starts_the_article() -> None:
+    # was merged into article 1 (tuzuk-156-2014: articles 2-5 inside "Madde 1")
+    text = _KISA + (
+        "Esas Tüzüğün 25'inci Maddesinin Değiştirilmesi 2. Esas Tüzük, 25'inci maddesinin (7)'nci fıkrası kaldırılmak suretiyle değiştirilir.\n\n"
+        "Esas Tüzüğün 29'uncu Maddesinin Değiştirilmesi 3. Esas Tüzük, 29'uncu maddesinin (7)'nci fıkrası kaldırılmak suretiyle değiştirilir.\n\n"
+    ) + _YURURLUK
+    assert _refs(text) == ["Madde 1", "Madde 2", "Madde 3", "Madde 4"]
+
+
+def test_heading_line_naming_the_amended_article_is_not_that_article() -> None:
+    # "Esas Tüzüğün 5. maddesinin ..." on its own line was article 5 (tuzuk-528-2005, tuzuk-859-1999)
+    for heading in ("Esas Tüzüğün 5. Maddesinin Değiştirilmesi.", "Esas Tüzüğün 4. B Maddesinin Değiştirilmesi.",
+                    "Esas Tüzüğün Yeni 47.(3) fıkrasının eklenmesi"):
+        text = _KISA + f"{heading}\n2. Esas Tüzük, ilgili hükmü kaldırılmak ve yerine yeni hüküm konmak suretiyle değiştirilir.\n\n" \
+            + "Esas Tüzüğün 9'uncu Maddesinin Değiştirilmesi\n3. Esas Tüzük, 9'uncu maddesi kaldırılmak suretiyle değiştirilir.\n\n" + _YURURLUK
+        assert _refs(text) == ["Madde 1", "Madde 2", "Madde 3", "Madde 4"], heading
+
+
+def test_article_number_below_a_garbled_heading() -> None:
+    # tuzuk-585-2005: "2. 'inci" under the heading
+    text = _KISA + (
+        "Esas Tüzüğün 2. 'inci Maddesinin Değiştirilmesi\n\n2. 'inci\n\n"
+        "Esas Tüzük, 2'inci maddesindeki tefsirin (5)'inci fıkrası kaldırılmak suretiyle değiştirilir.\n\n"
+        "Esas Tüzüğün 7'nci Maddesinin Değiştirilmesi 3. Esas Tüzük, 7'nci maddesi kaldırılmak suretiyle değiştirilir.\n\n"
+    ) + _YURURLUK
+    assert _refs(text) == ["Madde 1", "Madde 2", "Madde 3", "Madde 4"]
+
+
+def test_article_number_run_into_the_heading() -> None:
+    # tuzuk-729-2015, tuzuk-754-2016, tuzuk-419-2008
+    for heading in ("Esas Tüzüğün 2. 10'uncu Maddesinin Değiştirilmesi", "Esas Tüzüğün 2. (1) 2'inci Maddesinin Değiştirilmesi",
+                    "Esas Tüzüğün 2. Cetvel IV'ün Değiştirilmesi"):
+        text = _KISA + f"{heading}\n\nEsas Tüzük, ilgili hükmü kaldırılmak ve yerine yeni hüküm konmak suretiyle değiştirilir.\n\n" \
+            + "Esas Tüzüğün 9'uncu Maddesinin Değiştirilmesi 3. Esas Tüzük, 9'uncu maddesi kaldırılmak suretiyle değiştirilir.\n\n" + _YURURLUK
+        assert _refs(text) == ["Madde 1", "Madde 2", "Madde 3", "Madde 4"], heading
+
+
+def test_quoted_new_article_does_not_take_the_next_number() -> None:
+    # tuzuk-529-2016 (bare "5.") and tuzuk-603-2012 (with its heading "| 6.")
+    for quoted in ("5. (1) Polis Örgütüne ilk atamalarda sağlık şartları aranır.",
+                   "Kapalı Zarf Usulü İle Teklif Kabul Etmek | 6. İhale Komisyonu Başkanı gazete ilânı ile teklif ister."):
+        text = _KISA + (
+            "Esas Tüzüğün 5'inci Maddesinin Değiştirilmesi | 2. Esas Tüzük, 5'inci maddesi kaldırılmak ve yerine aşağıdaki yeni madde konmak suretiyle değiştirilir:\n\n"
+            f"{quoted}\n\n"
+            "Esas Tüzüğün 6'ncı Maddesinin Değiştirilmesi | 3. Esas Tüzük, 6'ncı maddesi kaldırılmak suretiyle değiştirilir.\n\n"
+        ) + _YURURLUK
+        assert _refs(text) == ["Madde 1", "Madde 2", "Madde 3", "Madde 4"], quoted
+
+
+def test_repealed_gaps_and_lettered_articles_stay() -> None:
+    # the quoted-article rule must not drop 2A or a real gap (yasa-5-1976, consolidated laws)
+    text = (
+        "Kısa isim 1. Bu Yasa, Deneme Yasası olarak isimlendirilir.\n\n"
+        "Tefsir 2. Bu Yasada metin başka türlü gerektirmedikçe; terimler anlatır.\n\n"
+        "Seçmen Yaşı 2A. On sekiz yaşını bitiren her yurttaş seçmendir.\n\n"
+        "Kapsam 3. Bu Yasa tüm seçimlere uygulanır.\n\n"
+        "Yürürlüğe Giriş 6. Bu Yasa, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
+    )
+    assert _refs(text) == ["Madde 1", "Madde 2", "Madde 2A", "Madde 3", "Madde 6"]
