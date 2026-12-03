@@ -25,6 +25,10 @@ on:
       next_budget_tokens:
         description: "Deneme dizini (128 boyut, bağlamlı) için en fazla token; 0 = atla"
         default: "3000000"
+      allow_shrink:
+        description: "Dizin sert küçülse de senkronize et (yalnızca düşüşün doğru olduğunu kontrol ettikten sonra)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -47,6 +51,9 @@ jobs:
       BASE: ${{ vars.WORKER_URL || 'https://kktc-mevzuat-api.stevevaius.workers.dev' }}
       BUDGET: ${{ inputs.budget_tokens || '7000000' }}
       NEXT_BUDGET: ${{ inputs.next_budget_tokens || '3000000' }}
+      # Sync refuses to empty a large part of the index (29 Nov 2026: all
+      # tüzük vectors were deleted by a bad export); this overrides it.
+      SHRINK: ${{ inputs.allow_shrink && '--allow-shrink' || '' }}
       PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4
@@ -108,7 +115,17 @@ jobs:
       - name: Sync
         if: ${{ steps.worker.outputs.ready == 'true' }}
         working-directory: crawler
-        run: python -m kktc vectors sync --base "$BASE" --budget-tokens "$BUDGET"
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! python -m kktc vectors sync --base "$BASE" --budget-tokens "$BUDGET" $SHRINK 2>&1 | tee /tmp/sync.log; then
+            if grep -q ShrinkRefused /tmp/sync.log; then
+              msg=$(grep -o 'units would shrink[^.]*' /tmp/sync.log | head -1)
+              echo "::error::Vektör senkronu durduruldu, canlı dizine dokunulmadı: $msg. Export'u kontrol edin; düşüş doğruysa 'allow_shrink' ile elle çalıştırın."
+              { echo "### Vektör senkronu durduruldu"; echo; echo "$msg"; echo; echo "Canlı dizine dokunulmadı."; } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          fi
 
       # Trial index: only when its units exist and the Worker has the binding.
       - name: Sync trial index
@@ -127,7 +144,7 @@ jobs:
           fi
           cat /tmp/next.json; echo
           cd crawler && python -m kktc vectors sync --base "$BASE" --budget-tokens "$NEXT_BUDGET" \
-            --units ../data/vector-units-next.jsonl.gz --manifest ../data/vectors-next.json --dims 128 --index next
+            --units ../data/vector-units-next.jsonl.gz --manifest ../data/vectors-next.json --dims 128 --index next $SHRINK
 
       - name: Save manifest
         if: ${{ always() && steps.worker.outputs.ready == 'true' }}

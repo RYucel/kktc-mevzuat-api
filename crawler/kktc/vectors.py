@@ -337,6 +337,45 @@ def http_poster(base: str, token: str, timeout: float = 120.0) -> Post:
     return post
 
 
+class ShrinkRefused(RuntimeError):
+    """The new units would empty a large part of the live index."""
+
+
+# Drop guard. On 29 Nov 2026 an export change pushed every tüzük out of the
+# budget and sync deleted all 5,823 tüzük vectors; nothing failed, and answer
+# quality fell for a week before it was found. A re-split changes ids but not
+# counts, so the guard compares counts: the whole index may shrink by at most
+# 10 % (and 500 vectors), one legislation type by at most 25 % (and 100).
+MAX_SHRINK_TOTAL = (0.10, 500)
+MAX_SHRINK_TYPE = (0.25, 100)
+
+
+def _type_of(doc_id: str) -> str:
+    # Document ids start with their type: anayasa-…, yasa-…, tuzuk-… (checked in D1).
+    return doc_id.split("-", 1)[0]
+
+
+def shrink_problems(units: list[dict[str, Any]], have: dict[str, Any]) -> list[str]:
+    """Why replacing the indexed vectors (``have``) by ``units`` looks like a broken export."""
+    problems: list[str] = []
+    before, after = len(have), len(units)
+    share, floor = MAX_SHRINK_TOTAL
+    if before - after >= floor and after < before * (1 - share):
+        problems.append(f"index {before} -> {after} vectors")
+    old: dict[str, int] = {}
+    for value in have.values():
+        old[_type_of(value[0])] = old.get(_type_of(value[0]), 0) + 1
+    new: dict[str, int] = {}
+    for unit in units:
+        new[unit["type"]] = new.get(unit["type"], 0) + 1
+    share, floor = MAX_SHRINK_TYPE
+    for kind, count in sorted(old.items()):
+        left = new.get(kind, 0)
+        if count - left >= floor and left < count * (1 - share):
+            problems.append(f"{kind} {count} -> {left} vectors")
+    return problems
+
+
 def sync(
     units: list[dict[str, Any]],
     manifest: dict[str, Any],
@@ -346,12 +385,25 @@ def sync(
     batch_size: int = 32,
     save: Callable[[dict[str, Any]], None] = lambda manifest: None,
     index: str = "",
+    allow_shrink: bool = False,
 ) -> dict[str, Any]:
-    """Delete vectors that are gone, then embed new units within the budget."""
+    """Delete vectors that are gone, then embed new units within the budget.
+
+    Refuses (ShrinkRefused, before any request) when the units would shrink
+    the index or one legislation type sharply; allow_shrink=True overrides
+    after the drop has been checked. A model change re-embeds everything and
+    is not a shrink.
+    """
     # index="next": the second index (128 dimensions, format 2) under trial.
     query = f"?index={index}" if index else ""
     wanted = {u["id"]: u for u in units}
     have: dict[str, Any] = manifest.setdefault("ids", {})
+    problems = shrink_problems(units, have)
+    if problems and not allow_shrink:
+        raise ShrinkRefused(
+            "units would shrink the live index: " + "; ".join(problems)
+            + ". Nothing was changed. Check the export; if the drop is intended, run again with --allow-shrink."
+        )
     stale = [i for i in have if i not in wanted] + list(manifest.pop("stale_model_ids", []))
     deleted = 0
     for start in range(0, len(stale), 100):
