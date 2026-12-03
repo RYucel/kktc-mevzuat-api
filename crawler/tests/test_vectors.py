@@ -251,3 +251,57 @@ def test_vector_budget_stays_inside_the_included_storage() -> None:
     trial = 13_809 * vectors.NEXT_DIMS
     assert main + trial <= vectors.STORED_DIMS_INCLUDED * 0.95
     assert vectors.max_vectors(vectors.DIMS) > 24_739  # more than the free-tier cap
+
+
+def _typed(kind: str, n: int, tag: str = "") -> list[dict]:
+    return [
+        {"id": f"{kind}{tag}{i}", "text": f"metin {i}", "doc_id": f"{kind}-{i // 10}", "ord": i, "ref": f"Madde {i}", "type": kind}
+        for i in range(n)
+    ]
+
+
+def _indexed(units: list[dict]) -> tuple[FakeWorker, dict]:
+    worker = FakeWorker()
+    manifest = vectors.load_manifest(Path("/nonexistent/vectors.json"))
+    vectors.sync(units, manifest, worker, budget_tokens=10**9, batch_size=500)
+    return worker, manifest
+
+
+def test_sync_refuses_when_one_type_disappears() -> None:
+    # 29 Nov 2026: OCR units pushed every tüzük out of the export and sync
+    # deleted all tüzük vectors. Now nothing is sent and the run fails.
+    worker, manifest = _indexed(_typed("yasa", 2000) + _typed("tuzuk", 600))
+    before = dict(worker.vectors)
+    calls = worker.calls
+    broken = _typed("yasa", 2000) + _typed("yasa", 600, tag="ocr")
+    with pytest.raises(vectors.ShrinkRefused, match=r"tuzuk 600 -> 0"):
+        vectors.sync(broken, manifest, worker, budget_tokens=10**9)
+    assert worker.calls == calls and worker.vectors == before
+    assert len(manifest["ids"]) == 2600
+
+
+def test_sync_refuses_when_the_index_shrinks_sharply() -> None:
+    worker, manifest = _indexed(_typed("yasa", 6000))
+    with pytest.raises(vectors.ShrinkRefused, match=r"index 6000 -> 5000"):
+        vectors.sync(_typed("yasa", 5000), manifest, worker, budget_tokens=10**9)
+
+
+def test_sync_allows_a_resplit_and_small_drops() -> None:
+    # A text fix changes many ids but keeps the counts: not a shrink.
+    worker, manifest = _indexed(_typed("yasa", 2000) + _typed("tuzuk", 600))
+    resplit = _typed("yasa", 1950, tag="v2") + _typed("tuzuk", 560, tag="v2")
+    result = vectors.sync(resplit, manifest, worker, budget_tokens=10**9, batch_size=500)
+    assert result["deleted"] == 2600 and result["upserted"] == 2510
+
+
+def test_sync_allow_shrink_overrides() -> None:
+    worker, manifest = _indexed(_typed("yasa", 2000) + _typed("tuzuk", 600))
+    result = vectors.sync(_typed("yasa", 2000), manifest, worker, budget_tokens=10**9, allow_shrink=True)
+    assert result["deleted"] == 600 and set(worker.vectors) == {u["id"] for u in _typed("yasa", 2000)}
+
+
+def test_model_change_is_not_a_shrink(tmp_path: Path) -> None:
+    path = tmp_path / "vectors.json"
+    path.write_text(json.dumps({"model": "old", "dims": 64, "ids": {f"a{i}": ["tuzuk-1", i] for i in range(900)}}))
+    manifest = vectors.load_manifest(path)
+    assert vectors.shrink_problems(_typed("yasa", 10), manifest["ids"]) == []
