@@ -12,7 +12,7 @@ import re
 import statistics
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Optional
 
 # Single-character mappings only: length must be preserved.
 _FOLD = str.maketrans(
@@ -52,7 +52,7 @@ _WS_RE = re.compile(r"[ \t\f\v]+")
 _MULTI_NEWLINE_RE = re.compile(r"\n{3,}")
 _PAGE_NUMBER_RE = re.compile(r"^\s*(?:[-–—]\s*)?\d{1,4}(?:\s*[-–—])?\s*$")
 _ARTICLE_RE = re.compile(
-    r"(?m)^[ \t]*(?:MADDE|Madde)\s*[:.\-]?\s*(?P<num>\d{1,4})(?P<suf>[A-Z])?\s*[.\-–—:]?\s*(?P<rest>[^\n]*)$"
+    r"(?m)^[ \t]*(?:MADDE|Madde)\s*[:.\-–—]?\s*(?P<num>\d{1,4})(?P<suf>[A-Z])?\s*[.\-–—:]?\s*(?P<rest>[^\n]*)$"
 )
 _TITLE_AFTER_ARTICLE_RE = re.compile(
     r"^[ \t]*(?:MADDE|Madde)\s+\d{1,4}[A-Z]?\s*[.\-:]?\s+\S"
@@ -67,6 +67,15 @@ _TOC_ENTRY_RE = re.compile(r"(?m)^[ \t]*(?:MADDE|Madde)[ \t]+\d{1,4}[A-Z]?\b[^\n
 # A.E. 541/2024).
 _TITLE_NUM_RE = re.compile(
     r"(?m)^[ \t]*(?P<title>[“\"]?[A-ZÇĞİÖŞÜ][^\n]{1,80}?)[ \t]+(?P<num>\d{1,4})(?P<suf>[A-Z])?\.(?:[ \t]+|(?=[A-ZÇĞİÖŞÜ(])(?![A-ZÇĞİÖŞÜ]\.))(?P<rest>[^\n]*)$"
+)
+# OCR margin-table row (ocr.normalize_margins): "Heading | N. text". The
+# heading may hold digits ("Esas Tüzüğün 89. maddesinin Değiştirilmesi | 2.
+# Esas Tüzük ..."), where _TITLE_NUM_RE stopped at "89." (tuzuk-847-2009).
+_PIPE_TITLE_NUM_RE = re.compile(
+    r"(?m)^[ \t]*(?P<title>[“\"]?[A-ZÇĞİÖŞÜ][^\n|]{1,100}?)[ \t]*\|[ \t]*(?P<num>\d{1,4})(?P<suf>[A-Z])?\.(?:[ \t]+|(?=\())(?P<rest>[A-ZÇĞİÖŞÜ(“\"][^\n]*)$"
+)
+_PIPE_TITLE_REFS_RE = re.compile(
+    r"(?<![\w.])(?:\d{1,2}[./]\d{1,2}[./]\d{2,4}|R\.?[ \t]?G\.?(?:[ \t]?\d{1,4})?|A\.?[ \t]?E\.?(?:[ \t]?\d{1,5})?|E[Kk]\.?[ \t]?(?:III|3))(?![\w])"
 )
 # Heading + number where the body starts on the next (possibly blank) line:
 #   "Kısa İsim 1.\n\nBu Yasa ..."
@@ -373,6 +382,16 @@ def _suffix_rank(suffix: str) -> int:
 _OPENING_QUOTES = "“\"'‘«"
 
 
+# Headings of amending regulations name the article they change:
+#   "Esas Tüzüğün 89. maddesinin Değiştirilmesi | 2. Esas Tüzük, ..."
+# Their digits are part of the heading (tuzuk-847-2009, tuzuk-6-2020).
+_AMENDING_HEADING_RE = re.compile(
+    r"^(?:Esas|Ana)[ \t]+(?:Tüzü|Yasa|Yönetmeli|Tebli|Kararname)\S*[ \t][^\n]{0,70}?"
+    r"(?:Değiştirilmesi|Eklenmesi|Kaldırılması|İptali|Yeniden[ \t]+Düzenlenmesi)[ \t]*[.|]?$",
+    re.I,
+)
+
+
 def _looks_like_title(line: str, max_words: int = 9) -> bool:
     """True for short heading lines such as "Kısa İsim" or "TEFSİR".
 
@@ -382,6 +401,8 @@ def _looks_like_title(line: str, max_words: int = 9) -> bool:
     line = line.strip()
     if not line or len(line) > 90:
         return False
+    if _AMENDING_HEADING_RE.match(line) and len(line.split()) <= 12:
+        return True
     if line[-1] in ".:;,)" or line[0] in "([":
         return False
     first = line.lstrip(_OPENING_QUOTES)
@@ -533,6 +554,49 @@ _DAY_OF_MONTH_RE = re.compile(
 )
 
 
+# "4. Maddesinin", "5'inci maddesinin", "4. B Maddesinin" (tuzuk-528-2005),
+# "47.(3) fıkrasının" (tuzuk-859-1999), "12'nci maddesinin (2)'nci fıkrası".
+_NAMES_PROVISION_RE = re.compile(
+    r"(?<!\d)\d{1,3}[A-Z]?[ \t]*\.?[ \t]*(?:\(\d{1,3}\)[ \t]*)?['’]?[ \t]*(?:[a-zçğıöşü]{1,5}[ \t]+)?"
+    r"(?:[\"“]?[A-Z][\"”]?[ \t]+)?(?:madde|fıkra|fikra|bend|bent|paragraf)",
+    re.I,
+)
+
+
+def _names_amended_article(text: str, pos: int) -> bool:
+    """The line at pos is a heading of its own that names the amended article
+    ("Esas Tüzüğün 5. maddesinin Değiştirilmesi."): its "5." is not article 5."""
+    end = text.find("\n", pos)
+    line = text[pos : end if end >= 0 else len(text)].strip()
+    # "Esas Tüzüğün 2. 10'uncu Maddesinin Değiştirilmesi", "Esas Tüzüğün 2. (1)
+    # 2'inci Maddesinin ...": the OCR ran the article number (2) into the
+    # heading; that one is the article.
+    # "Esas Tüzüğün 6. Cetvel V'inin Değiştirilmesi": a schedule is amended,
+    # the number is the article's (tuzuk-419-2008). Only a number that names
+    # an article ("4. Maddesinin", "5'inci maddesinin") is the amended one.
+    return (
+        bool(_AMENDING_HEADING_RE.match(line))
+        and bool(_NAMES_PROVISION_RE.search(line))
+        and not re.search(r"(?<!\d)\d{1,3}\.[ \t]+(?:\(\d{1,3}\)[ \t]+)?\d{1,3}[ \t]*['’]", line)
+        # a margin-table article marker on the same line ("Esas Tüzüğün | 2. | 10.(1) ...")
+        and not re.search(r"\|[ \t]*\d{1,3}[A-Z]?\.", line)
+    )
+
+
+_NUMBER_LINE_RE = re.compile(r"\s*\n[ \t]*(?P<num>\d{1,4})(?P<suf>[A-Z])?\.")
+
+
+def _number_below_heading(text: str, pos: int, add: Callable[..., None]) -> None:
+    """The article number on the line below such a heading, however garbled
+    the rest ("Esas Tüzüğün 2. 'inci Maddesinin Değiştirilmesi\n\n2. 'inci\n\nEsas Tüzük ...")."""
+    end = text.find("\n", pos)
+    if end < 0:
+        return
+    m = _NUMBER_LINE_RE.match(text, end)
+    if m:
+        add(pos, int(m.group("num")), m.group("suf") or "", text[pos:end].strip(), 1)
+
+
 def _article_candidates(text: str) -> list[dict]:
     """Collect possible article starts from the three layouts seen in KKTC law PDFs.
 
@@ -561,8 +625,18 @@ def _article_candidates(text: str) -> list[dict]:
         # TOC entries are followed by another short entry; body lines carry text.
         add(m.start(), int(m.group("num")), m.group("suf") or "", "", 0)
 
+    for m in _PIPE_TITLE_NUM_RE.finditer(text):
+        # margin references left in the heading cell ("Kısa İsim 04.11.2011 R.G. 191 EK III A.E. 598")
+        title = re.sub(r"[ \t]{2,}", " ", _PIPE_TITLE_REFS_RE.sub(" ", m.group("title"))).strip()
+        if _AMENDMENT_REF_RE.match(m.group("rest")) or not _looks_like_title(title, max_words=12):
+            continue
+        add(m.start(), int(m.group("num")), m.group("suf") or "", title, 1)
+
     for m in _TITLE_NUM_RE.finditer(text):
         if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
+        if _names_amended_article(text, m.start("title")):
+            _number_below_heading(text, m.start("title"), add)
             continue
         rest = (m.group("rest") or "").strip()
         title = _TITLE_FOOTNOTE_SUFFIX_RE.sub("", m.group("title").strip()).strip()
@@ -575,6 +649,9 @@ def _article_candidates(text: str) -> list[dict]:
     for m in _TITLE_BARE_NUM_RE.finditer(text):
         if _DAY_OF_MONTH_RE.match(text, m.end("num")):
             continue
+        if _names_amended_article(text, m.start("title")):
+            _number_below_heading(text, m.start("title"), add)
+            continue
         title = _TITLE_FOOTNOTE_SUFFIX_RE.sub("", m.group("title").strip()).strip()
         if not _looks_like_title(title):
             continue
@@ -582,6 +659,9 @@ def _article_candidates(text: str) -> list[dict]:
 
     for m in _TITLE_PERIOD_NUM_RE.finditer(text):
         if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
+        if _names_amended_article(text, m.start("title")):
+            _number_below_heading(text, m.start("title"), add)
             continue
         rest = (m.group("rest") or "").strip()
         title = m.group("title").strip()
@@ -593,6 +673,9 @@ def _article_candidates(text: str) -> list[dict]:
 
     for m in _JOINED_TITLE_NUM_RE.finditer(text):
         if _DAY_OF_MONTH_RE.match(text, m.end("num")):
+            continue
+        if _names_amended_article(text, m.start("title")):
+            _number_below_heading(text, m.start("title"), add)
             continue
         rest = (m.group("rest") or "").strip()
         title = m.group("title").strip()
@@ -713,8 +796,20 @@ def _increasing_from(candidates: list[dict]) -> list[dict]:
     accepted: list[dict] = []
     last_num = 0
     last_suffix = 0
-    for cand in candidates:
+    for idx, cand in enumerate(candidates):
         num, suffix = cand["num"], _suffix_rank(cand["suf"])
+        # An amending regulation quotes the new text of the article it
+        # replaces ("5. (1) ..."); without its opening quote that bare number
+        # took the place of the next real article, which has a heading
+        # (tuzuk-529-2016: 1, 2, 3, "5.", 4 -> article 4 lost).
+        # A quoted article may carry its heading too ("Kapalı Zarf Usulü İle
+        # Teklif Kabul Etmek | 6." between articles 2 and 3, tuzuk-603-2012).
+        if (
+            accepted
+            and num > last_num + 1
+            and any(c["num"] == last_num + 1 and c["title"] and c["priority"] <= 1 for c in candidates[idx + 1 : idx + 3])
+        ):
+            continue
         if not accepted:
             if 1 <= num <= 3:
                 accepted.append(cand)

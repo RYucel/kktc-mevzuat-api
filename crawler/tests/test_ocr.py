@@ -101,7 +101,7 @@ def test_margin_references_in_a_two_column_layout() -> None:
     )
     out = ocr.normalize_margins(text)
     assert "R.G" not in out and "A.E" not in out and "EK III" not in out
-    assert "Kısa İsim | 1. | Bu Tüzük, Deneme" in out
+    assert "Kısa İsim | 1. Bu Tüzük, Deneme" in out
     assert [r.split()[1] for r in _articles(out)] == ["1", "2", "3"]
 
 
@@ -155,3 +155,78 @@ def test_margin_leftovers_in_the_heading_cell() -> None:
     assert out[1].startswith(("Kısa İsim | 1. Bu Tüzük, Deneme", "Kısa İsim 1. Bu Tüzük, Deneme"))
     assert out[2].startswith("Esas Tüzüğün 4. “Genel Kurul’un Oluşumu | 10. Genel")
     assert out[3].startswith("Kısa İsim 1. Bu Tüzük, Tapu")
+
+
+# OCR tüzük that had no articles at all (69 in D1, 3 Dec 2026); one layout each.
+
+
+def test_emphasised_heading() -> None:
+    # tuzuk-640-2013
+    text = ocr.markdown_to_text(
+        "*Kısa isim* 1. Bu Tüzük, Yerel İşgücü İstihdamının Desteklenmesi Tüzüğü olarak isimlendirilir.\n\n"
+        "*Tefsir* 2. Bu Tüzükte metin başka türlü gerektirmedikçe;\n*\"Bakan\"*, Çalışma İşlerinden sorumlu Bakanı anlatır.\n\n"
+        "*Yürürlüğe Giriş* 3. Bu Tüzük, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
+    )
+    assert "*" not in text
+    assert [r.split()[1] for r in _articles(ocr.normalize_margins(text))] == ["1", "2", "3"]
+
+
+def test_lone_footnote_star_stays() -> None:
+    assert ocr.markdown_to_text("Madde 5* ve 6* değiştirilmiştir.") == "Madde 5* ve 6* değiştirilmiştir."
+
+
+def test_number_cell_without_full_stop_and_stacked_headings() -> None:
+    # tuzuk-174-2006
+    text = (
+        "Kısa İsim | 1 | Bu Tüzük, Yelken, Motor ve Kürek Federasyonu Geçici Kuruluş Tüzüğü olarak isimlendirilir.\n\n"
+        "Tefsir | 2 | Bu Tüzükte metin başka türlü gerektirmedikçe; \"Federasyon\", KKTC Yelken Federasyonu'nu anlatır.\n\n"
+        "Başkanlığın\nBoşalması\n3\nBaşkanın görev süresi tamamlanmadan görevden ayrılması halinde Genel Sekreter Başkanlık eder.\n\n"
+        "Yürürlüğe Giriş | 4 | Bu Tüzük, Resmi Gazete'de yayınlandığı tarihten başlayarak yürürlüğe girer.\n"
+    )
+    assert [r.split()[1] for r in _articles(ocr.normalize_margins(text))] == ["1", "2", "3", "4"]
+
+
+def test_number_cell_in_a_table_of_figures_is_not_an_article() -> None:
+    assert ocr.normalize_margins("Ekmek | 1 | 50 TL") == "Ekmek | 1 | 50 TL"
+
+
+def test_spaced_full_stop_and_number_without_one() -> None:
+    # tuzuk-482-2005, tuzuk-22-2008
+    text = (
+        "Kısa İsim | 1. Bu Tüzük, Sosyal Yardımlar (Değişiklik) Tüzüğü olarak isimlendirilir ve Esas Tüzük ile birlikte okunur.\n\n"
+        "Esas Tüzüğün 5. maddesinin Değiştirilmesi.\n2 . (1) Esas Tüzük, 5 inci maddesinin (g) bendi kaldırılmak suretiyle değiştirilir.\n\n"
+        "Esas Tüzüğün 12'nci Maddesinin Değiştirilmesi\n\n3 Esas Tüzük, 12'nci maddesi kaldırılmak ve yerine yeni madde konmak suretiyle değiştirilir.\n\n"
+        "Yürürlüğe 4 . Bu Tüzük, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
+    )
+    assert [r.split()[1] for r in _articles(ocr.normalize_margins(text))] == ["1", "2", "3", "4"]
+
+
+def test_amending_heading_with_digits_and_number_on_its_own_line() -> None:
+    # tuzuk-847-2009 (article 1 lost by the OCR), tuzuk-6-2020
+    text = (
+        "Aşağıdaki Tüzüğü yapar.\n\nMadde 4 ve 10 Altında Tüzük\n\n"
+        "Esas Tüzüğün 89. maddesinin Değiştirilmesi | 2. Esas Tüzük, 89'uncu maddesinin (1)'inci fıkrası kaldırılmak suretiyle değiştirilir.\n\n"
+        "Esas Tüzüğün 16'ncı Maddesinin Değiştirilmesi | 3.\n\n(1) Esas Tüzük, 16'ncı maddesinin (2)'nci fıkrası kaldırılmak suretiyle değiştirilir.\n\n"
+        "Yürürlüğe Giriş | 4. Bu Tüzük, 1 Ocak, 2010 tarihinden başlayarak yürürlüğe girer.\n"
+    )
+    out = ocr.normalize_margins(text)
+    assert "| 3. (1) Esas" in out
+    assert [r.split()[1] for r in _articles(out)] == ["2", "3", "4"]
+
+
+def test_paren_numbered_articles() -> None:
+    # tuzuk-42-2011 ("| 1)"), tuzuk-36-2009 ("Kısa İsim 1)"), tuzuk-177-2011 ("Kısa İsim : 1:")
+    for kisa in ("Kısa İsim | 1) Bu Tüzük", "Kısa İsim 1) Bu Tüzük", "Kısa İsim : 1: Bu tüzük"):
+        text = (
+            f"{kisa} “Deneme Belediyesi Döner Sermaye İşletmeleri Tüzüğü” olarak adlandırılır.\n"
+            "Tefsir | 2) Bu Tüzükte, metin başka türlü gerektirmedikçe, “Meclis”, Belediye Meclisini anlatır.\n"
+            "Amaç | 3) Bu Tüzük, Döner Sermaye İşletmelerinin esaslarını düzenler:\n"
+            "1) birinci liste öğesi burada yazılıdır.\n"
+            "Yürürlüğe Giriş: 4:Bu Tüzük, Resmi Gazetede yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
+        )
+        assert [r.split()[1] for r in _articles(ocr.normalize_margins(text))] == ["1", "2", "3", "4"], kisa
+
+
+def test_paren_numbers_elsewhere_stay_list_items() -> None:
+    text = "Kısa İsim 1. Bu Tüzük, Deneme Tüzüğü olarak isimlendirilir.\n1) Genel Kurul.\n2) Yönetim Kurulu"
+    assert "1) Genel Kurul." in ocr.normalize_margins(text)

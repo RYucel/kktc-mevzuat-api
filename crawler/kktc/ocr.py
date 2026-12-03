@@ -40,6 +40,8 @@ _HEADING = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*", re.M)
 _FENCE = re.compile(r"^[ \t]*```[a-z]*[ \t]*$", re.M | re.I)
 _BLANKS = re.compile(r"\n{3,}")
 _SPACES = re.compile(r"[ \t]+")
+# *emphasis* around a heading or a quoted term; a lone footnote star ("5*") stays.
+_EMPHASIS = re.compile(r"(?<![\w*])\*(?=[^\s*])([^*\n]{1,120}?)(?<=[^\s*])\*(?![\w*])")
 
 
 def markdown_to_text(markdown: str) -> str:
@@ -51,6 +53,8 @@ def markdown_to_text(markdown: str) -> str:
     text = _TAG.sub(" ", text)
     text = _HEADING.sub("", text)
     text = text.replace("**", "").replace("__", "")
+    # "*Kısa isim* 1. Bu Tüzük": the article went unseen (3 Dec 2026, tuzuk-640-2013)
+    text = _EMPHASIS.sub(r"\1", text)
     text = html.unescape(text)
     lines = [_SPACES.sub(" ", line).strip(" |") for line in text.splitlines()]
     return _BLANKS.sub("\n\n", "\n".join(lines)).strip()
@@ -90,6 +94,27 @@ _REF_TOKEN = re.compile(rf"(?<![\w/.]){_REF}(?![\w/])")
 _ART_NUM_END = re.compile(r"^(?!\d)[^\n]{0,70}[a-zçğıöşü]{3}[ \t]*(?:\|[ \t]*)?\d{1,3}[A-Z]?\.$")
 
 
+_SPACED_DOT = re.compile(r"(?<![\w./])(\d{1,3}[A-Z]?)[ \t]+\.(?=[ \t]+[A-ZÇĞİÖŞÜ(“\"])")
+_NO_DOT_ARTICLE = re.compile(
+    r"^((?:[^\n|]{0,60}\|[ \t]*)?)(\d{1,3}[A-Z]?)[ \t]+(?=(?:Esas|Bu)[ \t]+(?:Tüzük|Tebliğ|Yasa|Yönetmelik|Kararname)\b)"
+)
+# A number alone on its line between a stacked heading and the article text:
+# "Başkanlığın\nBoşalması\n8\nBaşkanın görev süresi ..." (tuzuk-174-2006).
+_LONE_NUM = re.compile(r"\d{1,3}[A-Z]?")
+_STACKED_HEADING = re.compile(r"[A-ZÇĞİÖŞÜa-zçğıöşü][^\n.:;,]{0,40}")
+
+
+_PAREN_STYLE = re.compile(r"(?m)^[ \t]*Kısa[ \t]+[İI]s[iı]m\w*[ \t]*[|:]?[ \t]*1[ \t]*[):][ \t]*Bu[ \t]", re.I)
+_PAREN_ARTICLE = re.compile(
+    r"(?m)^(?:(?P<head>[A-ZÇĞİÖŞÜ][^\n|:\d]{0,80}?)[ \t]*[|:]?[ \t]*)?(?P<num>\d{1,3})[ \t]*[):][ \t]*(?=[A-ZÇĞİÖŞÜa-zçğıöşü(“\"])"
+)
+
+
+def _paren_article(m: re.Match) -> str:
+    head = (m.group("head") or "").strip()
+    return f"{head} | {m.group('num')}. " if head else f"{m.group('num')}. "
+
+
 def _margin_only(line: str) -> bool:
     if not _REF_TOKEN.search(line):
         return False
@@ -100,6 +125,10 @@ def _margin_only(line: str) -> bool:
 _REF_WORD = re.compile(r"[A-Z.]*\.[A-Z.]*[:.,]?\d*|E[Kk]:?|III?|Ve|VE")
 _NUM_CELL = re.compile(r"(\d{1,3}[A-Z]?)[ \t]*[.\-–]")
 _NUM_START = re.compile(r"\d{1,3}[A-Z]?[ \t]*[.\-–](?:[ \t]|$)")
+# "Kısa İsim | 1 | Bu Tüzük": the number without its full stop (tuzuk-174-2006);
+# only before article text, not in a table of figures ("| 1 | 50 TL |").
+_BARE_NUM_CELL = re.compile(r"(\d{1,3}[A-Z]?)")
+_ARTICLE_TEXT = re.compile(r"[A-ZÇĞİÖŞÜ(“\"][^\n]{24}")
 
 
 def _heading(cell: str) -> str:
@@ -122,6 +151,8 @@ def _article_row(cells: list[str]) -> str:
     """
     for idx, cell in enumerate(cells[:3]):
         num = _NUM_CELL.fullmatch(cell)
+        if not num and idx + 1 < len(cells) and _ARTICLE_TEXT.match(cells[idx + 1]):
+            num = _BARE_NUM_CELL.fullmatch(cell)
         if num and idx + 1 < len(cells):
             head = " ".join(_heading(c) for c in cells[:idx] if _heading(c))
             return f"{head} | {num.group(1)}. {' | '.join(cells[idx + 1:])}" if head else f"{num.group(1)}. {' | '.join(cells[idx + 1:])}"
@@ -160,6 +191,10 @@ def normalize_margins(text: str) -> str:
             line = _article_row(cells)
         line = re.sub(r"(?<![\w./])(?<!Madde )(?<!MADDE )(?<!“)(?<!\")(\d{1,3}[A-Z]?)[ \t]*[-–][ \t]+(?=[A-ZÇĞİÖŞÜ\"“(])", r"\1. ", line)
         line = re.sub(r"(?<![\w./])(\d{1,3}[A-Z]?)\.(?=[A-ZÇĞİÖŞÜ][a-zçğıöşü])", r"\1. ", line)
+        # "2 . (1)", "Yürürlüğe 3 . Bu Tüzük" (tuzuk-482-2005)
+        line = _SPACED_DOT.sub(r"\1.", line)
+        # "5 Esas Tüzük, 12'nci maddesi ...", "10 Bu Tüzük, ..." (tuzuk-22-2008)
+        line = _NO_DOT_ARTICLE.sub(r"\1\2. ", line)
         line = re.sub(r"[ \t]{2,}", " ", line).strip()
         out.append(line)
     # "Kısa İsim 1." on its own line, the article text on the next one
@@ -170,11 +205,27 @@ def normalize_margins(text: str) -> str:
             while j >= 0 and not merged[j]:
                 j -= 1
             if j >= 0 and _ART_NUM_END.search(merged[j]) and line[0] in "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ\"“(":
-                merged[j] = f"{merged[j]} | {line}" if "|" in merged[j] else f"{merged[j]} {line}"
+                # "Değiştirilmesi | 2." + "Esas Tüzük ..." -> "... | 2. Esas Tüzük" (a "| 2. | Esas"
+                # left the article unseen, tuzuk-6-2020)
+                merged[j] = f"{merged[j]} {line}"
                 del merged[j + 1 :]
                 continue
         merged.append(line)
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(merged)).strip()
+    for i in range(1, len(merged) - 1):
+        if (
+            _LONE_NUM.fullmatch(merged[i])
+            and _STACKED_HEADING.fullmatch(merged[i - 1])
+            and merged[i + 1][:1] in "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ(\"“"
+        ):
+            merged[i] += "."
+    text = "\n".join(merged)
+    # Some municipal regulations number their articles "1)" or "1:" ("Kısa
+    # İsim | 1) Bu Tüzük", "Kısa İsim : 1: Bu tüzük"; tuzuk-42-2011,
+    # tuzuk-177-2011). Only when article 1 is written so: elsewhere "1)" is
+    # a list item inside an article.
+    if _PAREN_STYLE.search(text):
+        text = _PAREN_ARTICLE.sub(_paren_article, text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
 def page_text(rec: dict[str, Any]) -> str:
