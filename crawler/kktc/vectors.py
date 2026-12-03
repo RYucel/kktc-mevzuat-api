@@ -35,7 +35,16 @@ log = logging.getLogger(__name__)
 MODEL = "@cf/qwen/qwen3-embedding-0.6b"
 DIMS = 192
 # Vectorize free tier: 5,000,000 stored dimensions. Keep 5% headroom.
-MAX_VECTORS = int(5_000_000 / DIMS * 0.95)
+# Vectorize on Workers Paid includes 10 million stored dimensions per account
+# (beyond: $0.05 per 100 million; developers.cloudflare.com/vectorize/platform/pricing,
+# checked 3 Dec 2026). The budget stays inside what is included, so storage costs
+# nothing extra: 5% margin, and room for the 128-dimension trial index
+# kktc-mevzuat-maddeler-128 (13,809 x 128 = 1.77 million on 3 Dec 2026).
+# Until 3 Dec the cap was the free tier's 5 million, which left every
+# regulation out once the OCR texts came in.
+STORED_DIMS_INCLUDED = 10_000_000
+TRIAL_INDEX_RESERVE = 2_000_000
+MAX_VECTORS = int((STORED_DIMS_INCLUDED * 0.95 - TRIAL_INDEX_RESERVE) / DIMS)
 MAX_UNIT_CHARS = 1800
 LEGISLATION = ("anayasa", "yasa", "tuzuk")
 _PART = re.compile(r"\s*\(\d+/\d+\)$")
@@ -121,7 +130,8 @@ def question_units(units: list[dict[str, Any]], questions: dict[str, list[str]],
 
 
 def max_vectors(dims: int) -> int:
-    return int(5_000_000 / dims * 0.95)
+    """Units that fit the included stored dimensions (see STORED_DIMS_INCLUDED)."""
+    return int((STORED_DIMS_INCLUDED * 0.95 - TRIAL_INDEX_RESERVE) / dims)
 
 
 def build_units(db_path: Path, fmt: int = 1, questions: Optional[dict[str, list[str]]] = None) -> list[dict[str, Any]]:
@@ -261,6 +271,8 @@ def export_units(
         "by_type": {t: sum(1 for u in units if u["type"] == t) for t in LEGISLATION},
         "format": fmt,
         "dims": dims,
+        # what this index stores against the included 10 million (cost check)
+        "stored_dims": len(units) * dims,
         "with_questions": sum(1 for u in units if QUESTIONS_SUFFIX in u["text"]),
     }
     log.info("vectors: exported %s", stats)
