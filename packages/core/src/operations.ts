@@ -262,7 +262,7 @@ export async function searchDocuments(
   assertQueryLength(params.q);
   const requestedMode = params.mode ?? "auto";
   const initialMode: "all" | "any" | "phrase" = requestedMode === "auto" ? "all" : requestedMode;
-  const initialMatch = buildMatch(params.q, initialMode);
+  const initialMatch = buildMatch(params.q, initialMode, params.stem === true);
   if (!initialMatch) {
     throw new ApiError(400, "empty_query", "Arama sorgusu en az bir harf/rakam içermelidir.");
   }
@@ -336,7 +336,7 @@ export async function searchDocuments(
   let effectiveMode: "all" | "any" | "phrase" = initialMode;
   let relaxed = false;
   if (requestedMode === "auto" && rows.length === 0) {
-    const relaxedMatch = buildMatch(params.q, "any");
+    const relaxedMatch = buildMatch(params.q, "any", params.stem === true);
     if (relaxedMatch && relaxedMatch !== initialMatch) {
       const retry = await run(relaxedMatch);
       if (retry.length > 0) {

@@ -221,6 +221,7 @@ export function createApp({ store, runtime = "unknown", vectors, adminToken, dec
       exact_count: ["1", "true", "yes"].includes((c.req.query("exact_count") ?? "").toLowerCase()),
       semantic: !["0", "false", "no"].includes((c.req.query("semantic") ?? "").toLowerCase()),
       passages: c.req.query("passages") ? intParam(c.req.query("passages"), "passages", 1, 1, 3) : undefined,
+      stem: ["1", "true", "yes"].includes((c.req.query("stem") ?? "").toLowerCase()),
       limit: intParam(c.req.query("limit"), "limit", 10, 1, 50),
       offset: intParam(c.req.query("offset"), "offset", 0, 0, 1000),
     };
@@ -284,6 +285,7 @@ export function createApp({ store, runtime = "unknown", vectors, adminToken, dec
       questions_weight: c.req.query("questions_weight") ? floatParam(c.req.query("questions_weight"), "questions_weight", 1, 0.25, 4) : undefined,
       lawpick_n: c.req.query("lawpick_n") ? intParam(c.req.query("lawpick_n"), "lawpick_n", 20, 5, 30) : undefined,
       focus_two: ["1", "true", "yes"].includes((c.req.query("focus2") ?? "").toLowerCase()),
+      stem: ["1", "true", "yes"].includes((c.req.query("stem") ?? "").toLowerCase()),
       window: !["0", "false", "no"].includes((c.req.query("window") ?? "").toLowerCase()),
       statute_first: !["0", "false", "no"].includes((c.req.query("statute_first") ?? "").toLowerCase()),
       agree: !["0", "false", "no"].includes((c.req.query("agree") ?? "").toLowerCase()),

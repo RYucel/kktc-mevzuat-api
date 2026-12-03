@@ -140,8 +140,38 @@ function termNeedles(term: string): string[] {
   return [...needles].sort((a, b) => b.length - a.length);
 }
 
+// Inflectional endings (folded, longest first) that keep a question's words from
+// prefix-matching the statute: "vizesi*" missed "vize"/"vizeler", "yabancidan*"
+// missed "yabanci", "ilaci*" missed "ilac" (diagnosis of 2 Dec 2026).
+const SUFFIXES = [
+  "larindan", "lerinden", "larinin", "lerinin", "larinda", "lerinde", "larina", "lerine", "larini", "lerini",
+  "sindan", "sinden", "sinin", "sunun", "sinda", "sinde", "sina", "sine", "sini", "sunu",
+  "lari", "leri", "nin", "nun", "dan", "den", "tan", "ten", "yla", "yle", "lar", "ler",
+  "in", "un", "da", "de", "ta", "te", "si", "su", "yi", "yu", "ya", "ye", "la", "le",
+  "i", "u", "a", "e",
+];
+
+/**
+ * A light Turkish stem for corpus-wide prefix search (stem=1): strip up to two
+ * inflectional endings, never below five letters for the word, four for the
+ * stem; then undo consonant softening at the end ("icerig" -> "iceri", so
+ * "icerik" matches). Verbs and derivations are left alone.
+ */
+export function lightStem(token: string): string {
+  if (token.length < 5 || /\d/.test(token)) return token;
+  let stem = token;
+  for (let round = 0; round < 2; round++) {
+    // A one-letter ending only as the outermost one: "belgesi" -> "belge", not "belg".
+    const suffix = SUFFIXES.find((s) => stem.endsWith(s) && stem.length - s.length >= 4 && (s.length > 1 || (round === 0 && stem.length >= 5)));
+    if (!suffix) break;
+    stem = stem.slice(0, stem.length - suffix.length);
+  }
+  if (stem !== token && /[gbd]$/.test(stem) && stem.length >= 5) stem = stem.slice(0, -1);
+  return stem;
+}
+
 /** Build a safe FTS5 MATCH expression from a free-text query. */
-export function buildMatch(query: string, mode: "all" | "any" | "phrase" = "all"): string {
+export function buildMatch(query: string, mode: "all" | "any" | "phrase" = "all", stem = false): string {
   const normalized = normalizeQuery(query).trim();
   if (!normalized) return "";
 
@@ -175,7 +205,8 @@ export function buildMatch(query: string, mode: "all" | "any" | "phrase" = "all"
     const folded = raw.replace(/[^\p{L}\p{N}]+/gu, "");
     if (folded.length < 2) continue;
     const isFraction = /^f\d+of\d+$/.test(folded);
-    parts.push(isFraction || folded.length < 3 ? escapeFtsTerm(folded) : `${escapeFtsTerm(folded)}*`);
+    const term = stem && !isFraction ? lightStem(folded) : folded;
+    parts.push(isFraction || term.length < 3 ? escapeFtsTerm(term) : `${escapeFtsTerm(term)}*`);
   }
 
   if (!parts.length) return "";
