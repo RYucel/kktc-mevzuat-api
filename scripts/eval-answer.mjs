@@ -504,6 +504,25 @@ for (const variant of variants) {
   for (const r of wrong) md.push(`| ${r.q} | ${expected(r)} | ${topLabel(r.variants[variant])} |`);
 }
 
+// Every "high" answer, right or wrong, with Clef's first three candidates:
+// the material to test a confidence rule on before writing it (does the
+// rule demote the wrong ones without demoting the right ones?).
+for (const variant of variants) {
+  const high = rows.filter((r) => {
+    const v = r.variants[variant];
+    return v && !v.error && v.confidence === "high";
+  });
+  if (!high.length) continue;
+  md.push("", `### "high" cevaplarda Clef'in ilk 3 adayı (${variant}): ${high.length}`, "", "| Doğru mu | Soru | Beklenen | #1 | #2 | #3 |", "|---|---|---|---|---|---|");
+  for (const r of high) {
+    const v = r.variants[variant];
+    const top3 = (v.rerank?.debug_candidates ?? []).slice(0, 3).map((x) => `${x.document_id} ${x.ref ?? ""} (${x.probability})`);
+    while (top3.length < 3) top3.push("–");
+    const right = r.unanswerable ? "cevapsız" : v.article1 ? "evet" : v.doc1 ? "yasa doğru" : "hayır";
+    md.push(`| ${right} | ${r.q} | ${expected(r)} | ${top3.join(" | ")} |`);
+  }
+}
+
 // Every miss of every variant, with where the right law stood among what
 // Clef saw (focus candidates first, then the first-step candidates).
 for (const variant of variants) {
