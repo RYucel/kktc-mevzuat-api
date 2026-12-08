@@ -166,6 +166,14 @@ jobs:
         continue-on-error: true
         run: python scripts/article_report.py data/kktc.db
 
+      # Citations that do not resolve: a statute citing its own article N
+      # that was never split out is usually an article the split lost.
+      - name: Cross-reference report
+        continue-on-error: true
+        run: |
+          python scripts/reference_report.py data/kktc.db --json reference-report.json | tee reference-report.txt
+          { echo "### Atıf raporu"; echo '```'; cat reference-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       # Article units for the semantic index (see vectors.yml). Exported from
       # the fresh database so chunk ordinals match D1.
       - name: Export vector units
