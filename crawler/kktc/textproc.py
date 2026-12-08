@@ -828,6 +828,54 @@ def _increasing_from(candidates: list[dict]) -> list[dict]:
     return accepted
 
 
+# An article that starts in the middle of a line, right after the previous
+# article's last sentence: "... yapılır. İlacın Reklamı 13. İlacın reklamı
+# ancak tıbbi dergilerde yapılır." (tuzuk-ilac-uretimi..., 233 such articles
+# in 160 documents on 3 Dec 2026). Taken only as the very next number.
+_INLINE_ARTICLE_RE = re.compile(
+    r"(?<=[.:;”\"’)])[ \t]+(?P<title>(?:[A-ZÇĞİÖŞÜ][\wçğıöşü'’\-]*[ \t]+){0,5}?[A-ZÇĞİÖŞÜ][\wçğıöşü'’\-]*)"
+    r"[ \t]+(?P<num>\d{1,3})\.[ \t]+(?=[A-ZÇĞİÖŞÜ(“\"])"
+)
+_INLINE_NOT_TITLE = {"Bu", "Ve", "İle", "Her", "Ancak", "Şu", "O", "Bir", "Söz", "Yukarıdaki", "Aşağıdaki"}
+_INLINE_REF_AFTER_RE = re.compile(r"(?:madde|fıkra|fikra|bend|bent|paragraf|cetvel)", re.I)
+
+
+def _inline_articles(text: str, selected: list[dict], end: Optional[int]) -> list[dict]:
+    """Add the articles hidden inside the previous one: where the selected
+    numbers jump (12 -> 14) or after the last article, look inside for the
+    next number starting mid-line after a sentence end."""
+    out: list[dict] = []
+    limit = end if end is not None else len(text)
+    for idx, art in enumerate(selected):
+        out.append(art)
+        nxt = selected[idx + 1] if idx + 1 < len(selected) else None
+        stop = nxt["pos"] if nxt else limit
+        cur = art
+        while nxt is None or (nxt["num"] > cur["num"] + 1 and not nxt["suf"]):
+            want = cur["num"] + 1
+            found = None
+            for m in _INLINE_ARTICLE_RE.finditer(text, cur["pos"] + 1, stop):
+                title = m.group("title")
+                if int(m.group("num")) != want or title.split()[0] in _INLINE_NOT_TITLE:
+                    continue
+                if _INLINE_REF_AFTER_RE.match(text, m.end()) or not _looks_like_title(title):
+                    continue
+                # The previous article keeps a real body, and this is not a
+                # run of margin headings ("Tefsir 2. Amaç ve 3. Kapsam 4. ...",
+                # tuzuk-708-2021).
+                if len(text[cur["pos"] : m.start()].split()) < 8:
+                    continue
+                if re.search(rf"(?<![\d.]){want + 1}\.[ \t]", text[m.end() : m.end() + 60]):
+                    continue
+                found = {"pos": m.start("title"), "num": want, "suf": "", "title": title, "priority": 3}
+                break
+            if not found:
+                break
+            out.append(found)
+            cur = found
+    return out
+
+
 def _find_restart(text: str) -> Optional[int]:
     """Return the offset where the article numbering restarts (end of the TOC)."""
     candidates = _article_candidates(text)
@@ -1089,6 +1137,7 @@ def split_articles(text: str) -> list[Chunk]:
         return []
 
     selected, annex_start = _cut_annexes(text, selected)
+    selected = _inline_articles(text, selected, annex_start)
 
     chunks: list[Chunk] = []
     preface = text[: selected[0]["pos"]].strip()
