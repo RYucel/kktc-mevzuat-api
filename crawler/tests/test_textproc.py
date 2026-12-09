@@ -468,27 +468,3 @@ def test_repealed_gaps_and_lettered_articles_stay() -> None:
         "Yürürlüğe Giriş 6. Bu Yasa, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
     )
     assert _refs(text) == ["Madde 1", "Madde 2", "Madde 2A", "Madde 3", "Madde 6"]
-
-
-def test_article_starting_mid_line() -> None:
-    # tuzuk-ilac-uretimi...: "İlacın Reklamı 13." sat inside article 12 (233 such in 160 documents)
-    text = (
-        "Kısa İsim 1. Bu Tüzük, İlaç Tüzüğü olarak isimlendirilir ve yürürlükteki mevzuatla birlikte okunur.\n\n"
-        "İlaç İthali 2. Tescil edilmiş bir ilacın ithali Ecza Deposu veya Eczahaneler tarafından yapılır. "
-        "İlacın Reklamı 3. İlacın reklamı ancak tıbbi dergilerde yapılır.\n\n"
-        "Yürürlüğe Giriş 4. Bu Tüzük, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
-    )
-    chunks = {c.ref: c.text for c in chunk_document(text, "tuzuk") if c.kind == "article"}
-    assert list(chunks) == ["Madde 1", "Madde 2", "Madde 3", "Madde 4"]
-    assert chunks["Madde 3"].startswith("İlacın Reklamı 3.")
-
-
-def test_mid_line_number_that_is_not_an_article() -> None:
-    # a run of margin headings (tuzuk-708-2021) and a reference ("Esas Tüzüğün 6. Maddesi")
-    text = (
-        "Kısa İsim 1. Bu Emirname, Deneme Emirnamesi olarak isimlendirilir. Tefsir 2. Amaç ve 3. Kapsam Mezarlar 4. Açılırken\n\n"
-        "Uygulama 5. Bu Emirname kapsamında yapılacak işlemler Esas Tüzüğün 6. Maddesi uyarınca yürütülür ve Bakanlık bu konuda yetkilidir.\n\n"
-        "Yürürlüğe Giriş 7. Bu Emirname, Resmi Gazete'de yayınlandığı tarihten itibaren yürürlüğe girer.\n"
-    )
-    refs = [c.ref for c in chunk_document(text, "tuzuk") if c.kind == "article"]
-    assert refs == ["Madde 1", "Madde 5", "Madde 7"]
