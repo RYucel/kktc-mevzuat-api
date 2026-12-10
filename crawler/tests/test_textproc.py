@@ -523,3 +523,44 @@ def test_short_in_force_article_keeps_following_executive_article():
     )
     refs = [c.ref for c in chunk_document(text, "yasa") if c.kind == "article"]
     assert "Madde 4" in refs
+
+
+def _article_refs(text: str) -> list[str]:
+    return [c.ref for c in chunk_document(text, "yasa") if c.kind == "article" and "(" not in c.ref or c.ref.endswith("(1/2)")]
+
+
+def test_long_heading_on_the_article_line():
+    # 39/2007 m.12, cited 31 times by tüzükler
+    text = (
+        "Kısa İsim 1. Bu Yasa, Vefat Vergisi Yasası olarak isimlendirilir.\n\n"
+        "Tefsir 2. Bu Yasada metin başka türlü gerektirmedikçe tanımlar uygulanır.\n\n"
+        "Ödeme Sertifikası ve Bu Yasadaki Yükümlülükler Yerine Getirilmeden Vasiyetname İnfaz veya "
+        "Tereke İdare Memurluğu Yetkisinin Verilmemesi 3. (1) Vefat edenin yasal temsilcisi ödemekle yükümlüdür.\n\n"
+        "Yürürlüğe Giriş 4. Bu Yasa, Resmi Gazete’de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
+    )
+    assert [r for r in _article_refs(text)] == ["Madde 1", "Madde 2", "Madde 3", "Madde 4"]
+
+
+def test_undotted_numbers_under_headings():
+    # 11/1970: "Tüzükler\n5 [4,37/1976]\nBakanlar Kurulu ..."; 37/1983 m.194
+    text = (
+        "Kısa İsim 1. Bu Yasa, Telsiz Telgraf Yasası olarak isimlendirilir.\n\n"
+        "Tefsir\nBölüm 307\n2 [2,37/1976]\nİşbu Yasada, metin başka türlü gerektirmedikçe tanımlar uygulanır.\n\n"
+        "Ruhsat\nharçları\n2A [2,32/1995; 2,9/2002]\n3'üncü maddede belirtilen ruhsat için harç alınır.\n\n"
+        "Cezalar\n3\nİşbu Yasa hükümlerine riayet etmeyenler cezalandırılırlar.\n\n"
+        "Ücretleri artırma yetkisi 10,29/1995\n4 Bakanlar Kurulu, bir Tüzükle ücretleri artırabilir.\n\n"
+        "Yürürlüğe\nGiriş\n5 [5,37/1976]\nİşbu Yasa, Resmi Gazetede yayınlanmasını müteakip yürürlüğe girer.\n"
+    )
+    assert _article_refs(text) == ["Madde 1", "Madde 2", "Madde 2A", "Madde 3", "Madde 4", "Madde 5"]
+
+
+def test_footnote_with_lettered_subsection_before_number():
+    # 41/1977 m.64: "33(a).27/1982 64. 63’üncü maddede ..."
+    text = (
+        "Kısa İsim 1. Bu Yasa, İskan Yasası olarak isimlendirilir.\n\n"
+        "Tefsir 2. Bu Yasada metin başka türlü gerektirmedikçe tanımlar uygulanır.\n\n"
+        "Puan değeri\n3. Puan değerleri Bakanlar Kurulunca saptanır ve yayımlanır.\n\n"
+        "Terk edilen taşınmaz malların değerinin saptanmasında izlenecek yöntem\n"
+        "33(a).27/1982 4. 3’üncü maddede belirtilen puan değerin takdir edilebilmesi için kurallar uygulanır.\n"
+    )
+    assert "Madde 4" in _article_refs(text)
