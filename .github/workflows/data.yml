@@ -220,6 +220,22 @@ jobs:
           [[ -f data/history-prev.db ]] && files+=(data/history-prev.db)
           gh release upload history "${files[@]}" --clobber
 
+      # Legislation-only snapshot for github.com/RYucel/lean-kktc-law, which
+      # polls the manifest and rebuilds when its sha256 changes. Never stops the
+      # data run.
+      - name: Publish Lean input
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/export_lean_input.py data/kktc.db dist/lean-input
+          if ! gh release view lean-input >/dev/null 2>&1; then
+            gh release create lean-input --title "Lean girdisi (lean-input.db.gz)" --latest=false \
+              --notes "Yasa, tüzük ve Anayasa metinleri; github.com/RYucel/lean-kktc-law için. Veri yenileme ve lean-input iş akışları günceller. Elle silmeyin."
+          fi
+          gh release upload lean-input dist/lean-input/lean-input.db.gz dist/lean-input/lean-input.json --clobber
+          { echo "### Lean girdisi"; echo '```json'; cat dist/lean-input/lean-input.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/setup-node@v4
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
         with:
