@@ -492,3 +492,34 @@ def test_mid_line_number_that_is_not_an_article() -> None:
     )
     refs = [c.ref for c in chunk_document(text, "tuzuk") if c.kind == "article"]
     assert refs == ["Madde 1", "Madde 5", "Madde 7"]
+
+
+def test_in_force_mention_in_earlier_article_does_not_cut_last_articles():
+    # Fasıl 302: "Bu Yasanın yürürlüğe girmesi üzerine" in m.41 is not the
+    # entry-into-force article; m.42 and m.43 (Tüzük Yapma, here m.5 and m.6) are law, and the
+    # agreement printed after them has dotted signature lines.
+    body = "Bu madde kuralları uygulanır ve İdare gerekli işlemleri yapar. " * 3
+    text = (
+        f"Kısa İsim 1. Bu Yasa, Telekomünikasyon Yasası olarak isimlendirilir.\n\n"
+        f"Tefsir 2. {body}\n\n"
+        f"Tanımlar 3. {body}\n\n"
+        f"Telgraf Yasası 4. Bu Yasanın yürürlüğe girmesi üzerine ve girmesinden sonra {body}\n\n"
+        f"Emeklilik Projesi 5. İdare, Bakanlar Kurulunca onaylanacak Yönetmelikler yapar. {body}\n\n"
+        f"Tüzük Yapma 6. İdare, Resmi Gazete’de yayımlanmak yolu ile yönetmelikler yapabilir. {body}\n\n"
+        "Sözleşme imzalanmıştır.\n\nMüdürü ......................\n\nTanık ......................\n"
+    )
+    refs = [c.ref for c in chunk_document(text, "yasa") if c.kind == "article"]
+    assert "Madde 5" in refs and "Madde 6" in refs
+
+
+def test_short_in_force_article_keeps_following_executive_article():
+    # Kıbrıs Türk Cemaat Kanunu 10/1961: m.11 follows a one-line in-force article.
+    text = (
+        "Madde 1\nBu Kanun, Cemaat Kanunu olarak isimlendirilir.\n\n"
+        "Madde 2\nBu Kanunda aksi gerekmedikçe tanımlar uygulanır.\n\n"
+        "Madde 3\nBu Kanun 28 Nisan 1961 tarihinden itibaren yürürlüğe girer\n\n"
+        "Madde 4\nBu Kanunu İcra Hey’eti yürütür.\n\n"
+        "Madde 5\n(1) Bu kanunun yürürlüğe girmesinden önce ...................... yapılan işlemler geçerlidir.\n"
+    )
+    refs = [c.ref for c in chunk_document(text, "yasa") if c.kind == "article"]
+    assert "Madde 4" in refs
