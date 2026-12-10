@@ -1,0 +1,7 @@
+.lake/
+build/
+_site/
+*.db
+*.db.gz
+lean-input.json
+__pycache__/

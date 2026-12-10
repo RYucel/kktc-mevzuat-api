@@ -1,0 +1,194 @@
+name: build
+
+# Her şey burada çalışır; yerel makine gerekmez.
+#
+# Ne zaman çalışır:
+#   - main'e push (kod, Basic.lean, fixes/, verifications/ değişince): yeniden üret, derle, yayımla
+#   - elle (Actions > build > Run workflow): istendiği an; "force" girdi değişmese de üretir
+#   - 3 saatte bir: kktc-mevzuat-api'nin lean-input manifestine bakar; sha256 değiştiyse üretir
+#   - pull request: yalnızca testler ve tohumlanmış fixture'ın Lean derlemesi
+#
+# Yayın: üretilen Gen/, KKTCLaw/Index.lean ve results/ main'e bot commit'i olarak
+# yazılır, site GitHub Pages'e gider. Lean derlemesi geçmezse hiçbir şey yayımlanmaz.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "Gen/**"
+      - "results/**"
+      - "KKTCLaw/Index.lean"
+      - "**.md"
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Girdi değişmemiş olsa da yeniden üret"
+        type: boolean
+        default: true
+  schedule:
+    - cron: "17 */3 * * *"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+env:
+  API_REPO: RYucel/kktc-mevzuat-api
+  INPUT_TAG: lean-input
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python testleri
+        run: python -m unittest discover -s tests -v
+      - name: Fixture'ı üret
+        run: |
+          python tests/fixture.py build/fixture.db
+          python tools/generate.py --input build/fixture.db --out build/fx --fixes build/nofixes
+          # derleme için fixture çıktısını çalışma kopyasına koy (bu iş bitince atılır)
+          rm -rf Gen && cp -r build/fx/Gen Gen && cp build/fx/KKTCLaw/Index.lean KKTCLaw/Index.lean
+      - uses: ./.github/actions/setup-lean
+      - name: Fixture Lean derlemesi (tohumlanmış hataların hepsi kanıtlanmalı)
+        run: sh tools/build.sh
+
+  plan:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      groups: ${{ steps.groups.outputs.groups }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Girdi manifesti
+        id: decide
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          if ! gh release download "$INPUT_TAG" -R "$API_REPO" -p lean-input.json -D build --clobber 2>/dev/null; then
+            echo "::warning::$API_REPO deposunda '$INPUT_TAG' release'i ya da lean-input.json yok. API'de 'Lean input' iş akışını çalıştırın."
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          new=$(python -c "import json;print(json.load(open('build/lean-input.json'))['sha256'])")
+          old=$(python -c "import json,os;p='results/source.json';print(json.load(open(p)).get('input_sha256','') if os.path.exists(p) else '')")
+          echo "girdi: yeni $new, yayımlanan $old"
+          run=false
+          if [[ "$new" != "$old" ]]; then run=true; fi
+          if [[ "${{ github.event_name }}" == "push" ]]; then run=true; fi
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.force }}" == "true" ]]; then run=true; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Girdiyi indir ve üret
+        if: steps.decide.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release download "$INPUT_TAG" -R "$API_REPO" -p lean-input.db.gz -D build --clobber
+          python tools/generate.py --input build/lean-input.db.gz --manifest build/lean-input.json --out .
+          { echo "### Üretim"; echo '```json'; cat results/counts.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Shard grupları
+        id: groups
+        if: steps.decide.outputs.run == 'true'
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, math
+          shards = [s["file"] for s in json.load(open("build/shards.json"))]
+          n = max(1, min(12, math.ceil(len(shards) / 8)))
+          groups = [" ".join(shards[i::n]) for i in range(n)]
+          print("groups=" + json.dumps([{"i": i, "files": g} for i, g in enumerate(groups) if g]))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: steps.decide.outputs.run == 'true'
+        with:
+          name: generated
+          path: |
+            Gen/
+            KKTCLaw/Index.lean
+            results/
+            build/shards.json
+          retention-days: 14
+
+  lean:
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.groups) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: generated
+      - uses: ./.github/actions/setup-lean
+      - name: Lean çekirdek kontrolü (grup ${{ matrix.group.i }})
+        run: sh tools/build.sh -j 4 ${{ matrix.group.files }}
+
+  publish:
+    needs: [plan, lean]
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: generated
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sonuçları main'e yaz
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "kktc-lean-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A Gen KKTCLaw/Index.lean results
+          if git diff --cached --quiet; then
+            echo "Sonuçlar değişmedi."
+          else
+            sha=$(python -c "import json;print(json.load(open('results/source.json'))['input_sha256'][:12])")
+            git commit -qm "Sonuçlar: girdi $sha (${{ github.event_name }})"
+            for i in 1 2 3; do
+              git pull --rebase -q origin main && git push -q origin HEAD:main && break
+              sleep 5
+            done
+          fi
+      - name: Site
+        run: python tools/site.py --out _site --repo "${{ github.server_url }}/${{ github.repository }}"
+      - uses: actions/configure-pages@v5
+        continue-on-error: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Pages kapalıysa
+        if: steps.deploy.outcome != 'success'
+        run: echo "::warning::GitHub Pages yayımlanamadı. Settings > Pages > Source = 'GitHub Actions' seçilmeli."

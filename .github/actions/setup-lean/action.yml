@@ -1,0 +1,21 @@
+name: setup-lean
+description: elan + lean-toolchain'deki Lean sürümü, önbellekli
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      with:
+        path: ~/.elan
+        key: elan-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}
+    - name: elan
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ ! -x "$HOME/.elan/bin/elan" ]]; then
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+          sh /tmp/elan-init.sh -y --default-toolchain none
+        fi
+        echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+    - name: Lean sürümü
+      shell: bash
+      run: lean --version

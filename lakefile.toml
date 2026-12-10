@@ -1,0 +1,6 @@
+name = "lean-kktc-law"
+version = "0.1.0"
+defaultTargets = ["KKTCLaw"]
+
+[[lean_lib]]
+name = "KKTCLaw"
