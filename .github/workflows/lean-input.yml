@@ -1,0 +1,101 @@
+name: Lean input
+
+# Publishes lean-input.db.gz (legislation only) for github.com/RYucel/lean-kktc-law
+# from the texts the last data run cached, without crawling, without touching
+# D1, the Worker or history.db. The weekly data run publishes it too; this one
+# is for "now" (a fix in the splitter or the extraction, a first snapshot).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - crawler/kktc/textproc.py
+      - crawler/kktc/parents.py
+      - crawler/kktc/amendments.py
+      - crawler/kktc/duplicates.py
+      - crawler/kktc/build.py
+      - scripts/export_lean_input.py
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-refresh   # same group as data.yml: never two builds at once
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PYTHONIOENCODING: utf-8
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: crawler/requirements.txt
+
+      - name: Install crawler dependencies
+        run: python -m pip install -r crawler/requirements.txt
+
+      # Read-only use of the caches the data run saved (same keys as data.yml).
+      - name: Restore text cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/text
+          key: kktc-text-v3-none
+          restore-keys: |
+            kktc-text-v3-
+
+      - name: Restore catalogue cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/catalog
+          key: kktc-catalog-v1-none
+          restore-keys: |
+            kktc-catalog-v1-
+
+      - name: Restore OCR cache
+        uses: actions/cache/restore@v4
+        with:
+          path: data/ocr
+          key: kktc-ocr-v1-none
+          restore-keys: |
+            kktc-ocr-v1-
+
+      - name: Check caches
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -d data/catalog ]] || [[ -z "$(ls -A data/catalog 2>/dev/null)" ]]; then
+            echo "::error::Katalog önbelleği yok; önce 'Refresh data' iş akışını çalıştırın."
+            exit 1
+          fi
+          echo "text files: $(find data/text -type f 2>/dev/null | wc -l)"
+
+      - name: Restore version history (read only)
+        shell: bash
+        run: |
+          mkdir -p data
+          gh release download history --pattern history.db --dir data --clobber 2>/dev/null || true
+
+      - name: Build SQLite (no history, no D1 export)
+        working-directory: crawler
+        run: python -m kktc build --no-history --no-export
+
+      - name: Publish Lean input
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/export_lean_input.py data/kktc.db dist/lean-input
+          if ! gh release view lean-input >/dev/null 2>&1; then
+            gh release create lean-input --title "Lean girdisi (lean-input.db.gz)" --latest=false \
+              --notes "Yasa, tüzük ve Anayasa metinleri; github.com/RYucel/lean-kktc-law için. Veri yenileme ve lean-input iş akışları günceller. Elle silmeyin."
+          fi
+          gh release upload lean-input dist/lean-input/lean-input.db.gz dist/lean-input/lean-input.json --clobber
+          { echo "### Lean girdisi"; echo '```json'; cat dist/lean-input/lean-input.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
