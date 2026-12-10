@@ -102,8 +102,8 @@ _NUM_RE = re.compile(
 # A footnote may sit on its own line between the heading and the number:
 #   "Hayvanı Terk Etmek\n9(2).17/2025 385. (1) ..."
 _FOOTNOTE_NUM_RE = re.compile(
-    r"(?m)^[ \t]*\d{1,3}(?:\(\d+\))?\.\s*\d{1,4}\s*/\s*\d{4}[ \t]+"
-    r"(?P<num>\d{1,4})(?P<suf>[A-Z])?\.[ \t]+(?P<rest>[A-ZÇĞİÖŞÜ(][^\n]*)$"
+    r"(?m)^[ \t]*\d{1,3}(?:\((?:\d+|[a-zçğıöşü])\))?\.\s*\d{1,4}\s*/\s*\d{4}[ \t]+"
+    r"(?P<num>\d{1,4})(?P<suf>[A-Z])?\.[ \t]+(?P<rest>(?:[A-ZÇĞİÖŞÜ(]|\d{1,4}[’'](?:[a-zçğıöşü]))[^\n]*)$"
 )
 # Some PDFs put the number alone on its line, with the heading above and the
 # body text below: "Yasaları Bilmemek\n7.\nYasaları bilmeme, ...".
@@ -122,13 +122,28 @@ _MARGIN_NUM_RE = re.compile(
     r"(?P<num>\d{1,4})(?P<suf>[A-Z])?\."
     r"(?:[ \t]+(?P<rest>[A-ZÇĞİÖŞÜ(“\"][^\n]*)|[ \t]*(?:\n[ \t]*)+(?=[A-ZÇĞİÖŞÜ(“\"]))"
 )
+# Number without a full stop under a heading line, the body after it or on the
+# next line; the amending acts may follow in brackets:
+#   "Tüzükler\n5 [4,37/1976]\nBakanlar Kurulu ..." (11/1970),
+#   "Cezalar\n4\nİşbu Yasa ...", "Ücretleri artırma yetkisi 10,29/1995\n194 Bakanlar ..." (37/1983)
+_UNDOTTED_NUM_RE = re.compile(
+    r"(?m)^[ \t]*(?P<num>\d{1,4})(?P<suf>[A-Z])?"
+    r"(?:[ \t]*\[[^\]\n]{1,60}\])?"
+    r"(?:[ \t]+(?P<rest>[A-ZÇĞİÖŞÜ(][^\n]*)|[ \t]*\n[ \t]*(?=[A-ZÇĞİÖŞÜ(]|\d{1,4}['’][a-zçğıöşü]))"
+)
+# A long heading at the start of a paragraph, on the article's line:
+#   "Ödeme Sertifikası ve Bu Yasadaki Yükümlülükler Yerine Getirilmeden Vasiyetname
+#    İnfaz veya Tereke İdare Memurluğu Yetkisinin Verilmemesi 12. (1) ..." (39/2007)
+_LONG_TITLE_NUM_RE = re.compile(
+    r"(?m)(?<=\n\n)[ \t]*(?P<title>[A-ZÇĞİÖŞÜ][^\n.,;:()\[\]]{80,200}?)[ \t]+(?P<num>\d{1,4})(?P<suf>[A-Z])?\.[ \t]+(?P<rest>[A-ZÇĞİÖŞÜ(][^\n]*)$"
+)
 _AMENDMENT_REF_RE = re.compile(r"^\s*\d{1,3}\s*/\s*\d{4}\b")
 _LAW_PREAMBLE_RE = re.compile(r"Kuzey Kıbrıs Türk Cumhuriyeti Cumhuriyet Meclisi", re.I)
 _TITLE_SUFFIX_RE = re.compile(
     r"(?:^|[.:;]\s+)(?P<title>[A-ZÇĞİÖŞÜ][^.:;\n]{2,80})$"
 )
 _TITLE_FOOTNOTE_RE = re.compile(
-    r"^(?P<title>[A-ZÇĞİÖŞÜ][^.\n]{2,80}?)[ \t]+\d{1,3}\.\s*\d{1,4}\s*/\s*\d{4}[ \t]*$"
+    r"^(?P<title>[A-ZÇĞİÖŞÜ][^.\n]{2,80}?)[ \t]+\d{1,3}[.,]\s*\d{1,4}\s*/\s*\d{4}[ \t]*$"
 )
 _NOT_A_TITLE = {
     "Bu",
@@ -646,6 +661,17 @@ def _article_candidates(text: str) -> list[dict]:
             continue
         add(m.start(), int(m.group("num")), m.group("suf") or "", title, 1)
 
+    for m in _LONG_TITLE_NUM_RE.finditer(text):
+        title = m.group("title").strip()
+        words = title.split()
+        # a heading: most words capitalised, unlike a sentence of the body
+        caps = sum(1 for w in words if w[0].isupper())
+        if len(words) > 22 or caps * 3 < len(words) * 2 or words[0] in _NOT_A_TITLE:
+            continue
+        if _AMENDMENT_REF_RE.match(m.group("rest")):
+            continue
+        add(m.start("title"), int(m.group("num")), m.group("suf") or "", title, 1)
+
     for m in _TITLE_BARE_NUM_RE.finditer(text):
         if _DAY_OF_MONTH_RE.match(text, m.end("num")):
             continue
@@ -716,6 +742,44 @@ def _article_candidates(text: str) -> list[dict]:
                     title = candidate
                     line_start = prev_start + prev_line.find(candidate)
         add(line_start, int(m.group("num")), m.group("suf") or "", title, 2)
+
+    for m in _UNDOTTED_NUM_RE.finditer(text):
+        # only under a heading line: a bare number is otherwise a page number,
+        # an amount or a list item
+        before = text[: m.start()].rstrip(" \t")
+        if not before.endswith("\n"):
+            continue
+        before = before.rstrip("\n")
+        prev_start = before.rfind("\n") + 1
+        prev_line = before[prev_start:].strip()
+        # "Tefsir\nBölüm 307\n2 [2,37/1976]": the chapter of the old law the
+        # article came from sits between the heading and the number
+        if re.fullmatch(r"(?:Bölüm|Fasıl)\s+\d{1,3}", prev_line) and prev_start > 0:
+            before = before[: prev_start - 1]
+            prev_start = before.rfind("\n") + 1
+            prev_line = before[prev_start:].strip()
+        # a heading wrapped over two lines: "Ruhsat\nharçları"
+        if prev_line[:1].islower() and len(prev_line.split()) <= 3 and prev_start > 0:
+            above_start = before.rfind("\n", 0, prev_start - 1) + 1
+            above = before[above_start : prev_start - 1].strip()
+            if _looks_like_title(f"{above} {prev_line}", max_words=6):
+                prev_start, prev_line = above_start, f"{above} {prev_line}"
+        if int(m.group("num")) >= 1000:  # a year under the title ("YASA\n1949")
+            continue
+        foot = _TITLE_FOOTNOTE_RE.match(prev_line)
+        if foot:
+            title = foot.group("title").strip()
+        elif _looks_like_title(prev_line, max_words=6):
+            title = prev_line
+        else:
+            continue
+        rest = (m.group("rest") or "").strip()
+        # body on the number's line only under a heading that carries its
+        # amending acts ("... yetkisi 10,29/1995"); otherwise it is a contents
+        # line ("1 Short title | 3") or a date ("2 Nisan, 2022")
+        if rest and (not foot or _AMENDMENT_REF_RE.match(rest) or len(rest.split()) < 3):
+            continue
+        add(prev_start, int(m.group("num")), m.group("suf") or "", title, 2)
 
     for m in _FOOTNOTE_NUM_RE.finditer(text):
         if _DAY_OF_MONTH_RE.match(text, m.end("num")):
@@ -788,7 +852,17 @@ def _select_article_sequence(candidates: list[dict]) -> list[dict]:
         if lower is None:
             break
         i = lower
-    return _increasing_from(candidates[i:])
+    chosen = _increasing_from(candidates[i:])
+    # An unmarked contents list ("Madde 3 . Tasarruf ruhsatı alınması\n\nMadde 6 .
+    # Yürürlüğe Giriş") gave 11/1970 a three-article split; a later start that
+    # yields a longer sequence is the body.
+    if chosen and len(chosen) <= 3 and all(c["priority"] == 0 for c in chosen):
+        for k in starts:
+            if candidates[k]["pos"] > chosen[-1]["pos"] and candidates[k]["num"] <= chosen[0]["num"]:
+                longer = _increasing_from(candidates[k:])
+                if len(longer) > len(chosen) + 1:
+                    chosen = longer
+    return chosen
 
 
 def _increasing_from(candidates: list[dict]) -> list[dict]:
