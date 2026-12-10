@@ -14,6 +14,10 @@ on:
         description: "D1'i sıfırdan yükle (normalde yalnız değişen belgeler yazılır)"
         type: boolean
         default: false
+      reextract_regulations:
+        description: "Tüzükleri yeniden indirip yeni çıkarma yöntemiyle oku (EXTRACTOR_VERSION değişince bir kez; uzun sürer)"
+        type: boolean
+        default: false
 
 permissions:
   # write: history.db is kept as an asset of the "history" release
@@ -70,6 +74,16 @@ jobs:
         working-directory: crawler
         run: python -m kktc crawl
 
+      # poppler-utils: pdftotext -layout keeps the margin column (article number
+      # and heading) that pypdf and soffice drop; see sources.EXTRACTOR_VERSION.
+      - name: Install LibreOffice and poppler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-writer-nogui poppler-utils \
+            || sudo apt-get install -y -qq --no-install-recommends libreoffice-writer poppler-utils
+          soffice --version
+          pdftotext -v 2>&1 | head -1
+
       - name: Download consolidated government texts
         working-directory: crawler
         run: python -m kktc fetch-text --source gov --revalidate
@@ -79,13 +93,6 @@ jobs:
       # government site are skipped here (merged under the gov copy). Every
       # week each file is downloaded again and compared by SHA-256, as for gov.
       # ~800 files, ~200 MB; .doc needs LibreOffice.
-      - name: Install LibreOffice for .doc files
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libreoffice-writer-nogui \
-            || sudo apt-get install -y -qq --no-install-recommends libreoffice-writer
-          soffice --version
-
       - name: Download mahkemeler law texts (Word)
         working-directory: crawler
         run: python -m kktc fetch-text --source mahkemeler --type yasa --ext doc,docx,rtf --revalidate
@@ -96,6 +103,11 @@ jobs:
         if: ${{ inputs.full_text == true }}
         working-directory: crawler
         run: python -m kktc fetch-text --source mahkemeler --type yasa --ext pdf --retry-errors
+
+      - name: Re-extract regulation texts (new extractor)
+        if: ${{ inputs.reextract_regulations == true }}
+        working-directory: crawler
+        run: python -m kktc fetch-text --source mahkemeler --type tuzuk --revalidate
 
       - name: Download mahkemeler regulation texts
         if: ${{ inputs.full_text == true }}

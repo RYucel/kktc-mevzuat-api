@@ -35,6 +35,7 @@ from .textproc import (
     make_doc_id,
     normalize_title,
     slugify,
+    split_articles,
 )
 
 log = logging.getLogger(__name__)
@@ -417,8 +418,121 @@ def _write_text_cache(url: str, payload: dict[str, Any]) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
 
-def extract_document_text(url: str, data: bytes) -> dict[str, Any]:
-    """Extract text from PDF/DOCX/DOC bytes. Returns a cache payload."""
+# Version of the text extraction. Bump it when the extraction changes in a way
+# that should reach already cached texts: revalidation runs then extract the
+# downloaded file again even when its bytes did not change, and history.py
+# stores the new text as a fresh baseline instead of reporting an amendment.
+#   1: pypdf / soffice txt / python-docx
+#   2: for legislation, the better of that and `pdftotext -layout` (a .doc via
+#      soffice -> PDF), judged by the article split: pypdf and soffice drop the
+#      margin column where consolidated texts print the article number and
+#      heading (KTFD Anayasası: 0 articles with pypdf, 139 with pdftotext;
+#      lean-kktc-law issue #154: 135 of 229 lost articles back on 157 documents)
+EXTRACTOR_VERSION = 2
+
+
+def _pdftotext_layout(pdf: bytes) -> str:
+    """`pdftotext -layout` text (poppler-utils), page breaks kept as form feeds."""
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path as _Path
+
+    if not shutil.which("pdftotext"):
+        return ""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = _Path(tmp) / "input.pdf"
+        src.write_bytes(pdf)
+        try:
+            result = subprocess.run(
+                ["pdftotext", "-enc", "UTF-8", "-layout", str(src), "-"],
+                check=True,
+                capture_output=True,
+                timeout=300,
+            )
+        except Exception as exc:  # pragma: no cover - depends on poppler
+            log.debug("pdftotext failed: %s", exc)
+            return ""
+    return clean_pdf_pages(result.stdout.decode("utf-8", errors="replace").split("\f"))
+
+
+def _doc_to_pdf(data: bytes, suffix: str) -> bytes:
+    """A .doc/.rtf converted to PDF by LibreOffice, so pdftotext can read its layout."""
+    import shutil
+    import subprocess
+    import tempfile
+    from pathlib import Path as _Path
+
+    binary = shutil.which("soffice") or shutil.which("libreoffice")
+    if not binary or not shutil.which("pdftotext"):
+        return b""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = _Path(tmp) / f"input{suffix}"
+        src.write_bytes(data)
+        try:
+            subprocess.run([binary, "--headless", "--convert-to", "pdf", "--outdir", tmp, str(src)],
+                           check=True, capture_output=True, timeout=300)
+        except Exception as exc:  # pragma: no cover
+            log.debug("soffice -> pdf failed: %s", exc)
+            return b""
+        out = _Path(tmp) / "input.pdf"
+        return out.read_bytes() if out.exists() else b""
+
+
+def article_quality(text: str) -> tuple[int, int]:
+    """(missing article numbers between 1 and the highest, -articles): smaller is better.
+
+    A text whose split finds no article at all ranks last.
+    """
+    nums = set()
+    for chunk in split_articles(clean_text(text)):
+        m = re.match(r"Madde (\d+)", chunk.ref or "")
+        if chunk.kind == "article" and m:
+            nums.add(int(m.group(1)))
+    if not nums:
+        return (10**6, 0)
+    return (len(set(range(1, max(nums) + 1)) - nums), -len(nums))
+
+
+def _choose(payload: dict[str, Any], alternatives: list[tuple[str, str]]) -> dict[str, Any]:
+    """Keep the payload's text unless an alternative splits into articles with fewer gaps."""
+    base = article_quality(payload.get("text") or "")
+    quality = {str(payload.get("method")): list(base)}
+    best_q, best = base, None
+    for method, text in alternatives:
+        if not text:
+            continue
+        q = article_quality(text)
+        quality[method] = list(q)
+        if q < best_q:
+            best_q, best = q, (method, text)
+    if best:
+        payload = dict(payload, method=best[0], text=best[1], status="full" if len(best[1]) >= 300 else payload.get("status"))
+    payload["quality"] = quality
+    return payload
+
+
+def extract_document_text(url: str, data: bytes, *, articles: bool = False) -> dict[str, Any]:
+    """Extract text from PDF/DOCX/DOC bytes. Returns a cache payload.
+
+    ``articles``: the document is legislation; also try ``pdftotext -layout``
+    and keep whichever text splits into articles with fewer gaps (see
+    EXTRACTOR_VERSION). Court decisions keep the single fast extraction.
+    """
+    payload = _extract_one(url, data)
+    if articles and payload.get("status") not in ("error", "unsupported"):
+        lower = urllib.parse.urlparse(url).path.lower()
+        if lower.endswith(".pdf") or data[:4] == b"%PDF":
+            payload = _choose(payload, [("pdftotext-layout", _pdftotext_layout(data))])
+        elif lower.endswith(".doc") or lower.endswith(".rtf"):
+            pdf = _doc_to_pdf(data, ".rtf" if lower.endswith(".rtf") else ".doc")
+            payload = _choose(payload, [("soffice-pdftotext-layout", _pdftotext_layout(pdf) if pdf else "")])
+    payload["extractor"] = EXTRACTOR_VERSION
+    return payload
+
+
+def _extract_one(url: str, data: bytes) -> dict[str, Any]:
+    """The single fast extraction (extractor 1)."""
     lower = urllib.parse.urlparse(url).path.lower()
     if lower.endswith(".pdf") or data[:4] == b"%PDF":
         try:
@@ -505,7 +619,9 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _redownload(url: str, cached: dict[str, Any], client: HttpClient, max_bytes: int) -> Optional[dict[str, Any]]:
+def _redownload(
+    url: str, cached: dict[str, Any], client: HttpClient, max_bytes: int, *, articles: bool = False
+) -> Optional[dict[str, Any]]:
     """Download the file again and compare its bytes with the cached copy.
 
     Most mevzuat.gov.ct.tr files (275 of 324 in October 2026) carry no date in
@@ -516,7 +632,9 @@ def _redownload(url: str, cached: dict[str, Any], client: HttpClient, max_bytes:
     Returns a fresh payload when the content changed, otherwise None (the
     cached text stays). A cache entry made before fingerprints existed only
     records the fingerprint; its text is not re-extracted, so a newer PDF
-    library cannot show up as an amendment.
+    library cannot show up as an amendment. The one exception is a cached text
+    made by an older EXTRACTOR_VERSION (legislation only): it is extracted again
+    from the same bytes, and history.py records that as a new baseline.
     """
     try:
         response = client.get(url)
@@ -526,22 +644,26 @@ def _redownload(url: str, cached: dict[str, Any], client: HttpClient, max_bytes:
     data = response.content
     digest = _sha256(data)
     previous = cached.get("sha256")
-    if previous == digest:
+    outdated = articles and (cached.get("extractor") or 1) < EXTRACTOR_VERSION
+    if previous == digest and not outdated:
         return None
-    if not previous:
+    if not previous and not outdated:
         cached["sha256"] = digest
         cached["bytes"] = len(data)
         _write_text_cache(url, cached)
         return None
-    log.info("changed on server: %s (%d -> %d bytes)", url, cached.get("bytes") or 0, len(data))
-    return _payload_from(url, data, max_bytes)
+    if previous == digest or not previous:
+        log.info("re-extracting with extractor %d: %s", EXTRACTOR_VERSION, url)
+    else:
+        log.info("changed on server: %s (%d -> %d bytes)", url, cached.get("bytes") or 0, len(data))
+    return _payload_from(url, data, max_bytes, articles=articles)
 
 
-def _payload_from(url: str, data: bytes, max_bytes: int) -> dict[str, Any]:
+def _payload_from(url: str, data: bytes, max_bytes: int, *, articles: bool = False) -> dict[str, Any]:
     if len(data) > max_bytes:
         payload: dict[str, Any] = {"status": "too_large", "method": None, "text": ""}
     else:
-        payload = extract_document_text(url, data)
+        payload = extract_document_text(url, data, articles=articles)
     payload["bytes"] = len(data)
     payload["sha256"] = _sha256(data)
     return payload
@@ -557,6 +679,10 @@ def _retryable(cached: dict[str, Any]) -> bool:
     return cached.get("status") == "error" and "HTTP 404" not in (cached.get("error") or "")
 
 
+# Legislation is split into articles; only these get the article-aware extraction.
+ARTICLE_TYPES = {"yasa", "tuzuk", "anayasa"}
+
+
 def fetch_text_for(
     doc: dict[str, Any],
     client: HttpClient,
@@ -569,6 +695,7 @@ def fetch_text_for(
     url = doc.get("pdf_url") or doc.get("source_url") or ""
     if not url:
         return {"status": "metadata", "method": None, "text": ""}
+    articles = (doc.get("type") or "yasa") in ARTICLE_TYPES
     if not force:
         cached = _read_text_cache(url)
         if cached is not None and retry_errors and _retryable(cached):
@@ -579,14 +706,14 @@ def fetch_text_for(
             elif not (revalidate and cached.get("text")):
                 return cached
         if cached is not None:
-            fresh = _redownload(url, cached, client, max_bytes)
+            fresh = _redownload(url, cached, client, max_bytes, articles=articles)
             if fresh is None:
                 return cached
             _write_text_cache(url, fresh)
             return fresh
     try:
         response = client.get(url)
-        payload = _payload_from(url, response.content, max_bytes)
+        payload = _payload_from(url, response.content, max_bytes, articles=articles)
         _write_text_cache(url, payload)
         return payload
     except Exception as exc:  # pragma: no cover - network failures
@@ -696,6 +823,7 @@ def attach_texts(
                 "status": payload.get("status"),
                 "method": payload.get("method"),
                 "bytes": payload.get("bytes"),
+                "extractor": payload.get("extractor") or 1,
             }
             done += 1
             log.info("text %s (%s, %d chars)", doc.get("_id"), payload.get("status"), len(payload["text"]))
