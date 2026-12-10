@@ -318,19 +318,8 @@ export const LEGAL_CONCEPTS: LegalConcept[] = [
     id: "kisisel-veri",
     label: "Kişisel verilerin korunması",
     triggers: ["kisisel veri", "kisisel bilgi", "hassas bilgi", "bilgilerim", "verilerim", "hakkimda", "reklam mesaj", "ticari ileti"],
-    // "izinsiz reklam mesajı": the law says "doğrudan veya dolaylı pazarlama" (89/2007 m.17)
-    expand: ["kişisel veri", "veri sorumlusu", "ilgili kişi", "özel nitelikli kişisel veri", "yurt dışına aktarılması", "doğrudan pazarlama", "dolaylı pazarlama", "yazılı onay"],
+    expand: ["kişisel veri", "veri sorumlusu", "ilgili kişi", "özel nitelikli kişisel veri", "yurt dışına aktarılması"],
     primary: ["yasa-89-2007"],
-    weight: 2,
-  },
-  {
-    // "Aynı suç için iki kez cezalandırılabilir mi?": statutes say "aynı suç
-    // için birden fazla cezalandırılamaz" (12/1983 m.15 and others). No
-    // primary: the rule sits in many laws.
-    id: "ayni-suc-iki-ceza",
-    label: "Aynı suç için birden fazla ceza",
-    triggers: ["iki kez ceza", "iki defa ceza", "ikinci kez ceza", "iki kere ceza", "ayni suc icin iki", "ayni suctan iki"],
-    expand: ["birden fazla cezalandırılamaz", "aynı suç için", "birden fazla cezalandırılmaz"],
     weight: 2,
   },
   {

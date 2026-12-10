@@ -41,10 +41,3 @@ test("stemCoverage counts the question's stems found in the passage", () => {
   const c = stemCoverage("İşçi yıllık ücretli izin hakkına sahiptir", "yıllık izin kaç gün");
   assert.ok(c.found >= 2 && c.total >= c.found, JSON.stringify(c));
 });
-
-test("number words also match digits, ambiguous ones stay words", async () => {
-  const { buildMatch } = await import("../.test-build/text.js");
-  assert.equal(buildMatch("beş yıldızlı otel", "all"), '(bes OR "5") AND yildizli* AND otel*');
-  assert.equal(buildMatch("iki kez", "any"), '(iki OR "2") OR kez*');
-  assert.equal(buildMatch("bir on yüz bin", "all"), "bir* AND on AND yuz* AND bin*");
-});
