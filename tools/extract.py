@@ -37,10 +37,22 @@ def fold(text: str) -> str:
     return text.replace("İ", "i").replace("I", "ı").lower()
 
 
+SUFFIX_ORDER = "ABCÇDEFGĞHIİJKLMNOÖPQRSŞTUÜVWXYZ"
+
+
+def section_ord(number: int, suffix: str) -> int:
+    """30 -> 3000, 30A -> 3001; Lean'deki numaralandırma kontrolü bunu karşılaştırır."""
+    if not suffix:
+        return number * 100
+    i = SUFFIX_ORDER.find(suffix.upper()[0])
+    return number * 100 + (i + 1 if i >= 0 else 99)
+
+
 @dataclass
 class Section:
     key: str          # "body:30A"
     number: int       # 30
+    ord: int          # 3001
     text: str         # parçaları birleştirilmiş madde metni
     status: str = "yururlukte"
     status_source: str = "metin"   # "metin" | "fixes"
@@ -120,7 +132,8 @@ def build_sections(chunks: list[tuple[str, str | None, str]]) -> Parsed:
         other.setdefault(site, []).append(text)
     for key, num, parts in entries:
         body = "\n".join(parts)
-        out.sections.append(Section(key=key, number=num, text=body, status=classify_status(body)))
+        suffix = key.split(":", 1)[1][len(str(num)):]
+        out.sections.append(Section(key=key, number=num, ord=section_ord(num, suffix), text=body, status=classify_status(body)))
     return _with_refs(out, other)
 
 

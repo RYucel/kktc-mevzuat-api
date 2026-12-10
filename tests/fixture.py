@@ -53,6 +53,8 @@ CHUNKS = {
         # tohum: mükerrer madde numarası
         ("article", "Madde 7", "Atıflar 7. İkinci kez numaralanmış madde." + LONG),
         ("article", "Madde 7A", "Ek 7A. Bu Yasanın 7A maddesi kendine atıf yapar." + LONG),
+        # tohum: geriye giden numara
+        ("article", "Madde 6B", "Ek 6B. Yanlış yere düşmüş madde." + LONG),
         ("annex", "Ek", "BİRİNCİ CETVEL (Bu Yasanın 1'inci maddesi)"),
     ],
     "yasa-11-2001": [
@@ -82,6 +84,7 @@ EXPECTED = sorted(
         ("ref_to_repealed", "yasa-10-2000", "body:6", "body:5"),
         ("external_no_doc", "yasa-10-2000", "body:7", "77/1999"),
         ("duplicate_section", "yasa-10-2000", "body:7", "body:7"),
+        ("section_order", "yasa-10-2000", "body:6B", "body:6B"),
         ("parent_missing", "tuzuk-2-2011", "baslik", ""),
         ("ref_to_repealed", "anayasa-ornek", "body:1", "body:2"),
     ]

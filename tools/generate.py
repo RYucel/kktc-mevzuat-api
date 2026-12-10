@@ -167,14 +167,15 @@ def unresolved(xs: list[str], refs: list[tuple[str, str, int]]) -> list[tuple[st
     return [(s, t) for (s, t, p) in refs if not (p < len(xs) and xs[p] == t)]
 
 
-def duplicate_keys(keys: list[str]) -> list[str]:
-    seen: list[str] = []
+def order_faults(sections: list[tuple[str, int]]) -> list[tuple[str, int, int]]:
+    """Lean'deki orderFaults'un aynısı; (key, ord, önceki en büyük ord) döndürür."""
     out = []
-    for k in keys:
-        if k in seen:
-            out.append(k)
+    prev = None
+    for key, o in sections:
+        if prev is None or prev < o:
+            prev = o
         else:
-            seen.insert(0, k)
+            out.append((key, o, prev))
     return out
 
 
@@ -369,7 +370,7 @@ def make_shards(scope: list[Doc]) -> list[tuple[str, list[Doc]]]:
 def emit_doc(d: Doc, index: list[str], lines: list[str], shard: str) -> list[dict]:
     p = d.parsed
     name = ident(d.id)
-    secs = [f"{{ key := {lean_str(s.key)}, status := .{s.status} }}" for s in p.sections]
+    secs = [f"{{ key := {lean_str(s.key)}, ord := {s.ord}, status := .{s.status} }}" for s in p.sections]
     sec_expr = split_def(f"{name}_sections", "List Section", secs, lines)
     int_expr = split_def(f"{name}_internal", "List (String × String × Nat)", [ref_triple(r) for r in d.internal], lines)
     ext_expr = split_def(f"{name}_external", "List (String × String × Nat)", [ref_triple(r) for r in d.external], lines)
@@ -384,23 +385,23 @@ def emit_doc(d: Doc, index: list[str], lines: list[str], shard: str) -> list[dic
     f_int = unresolved(keys, d.internal)
     f_ext = unresolved(index, d.external)
     f_par = unresolved(index, d.parent)
-    f_dup = duplicate_keys(keys)
+    f_ord = order_faults([(s.key, s.ord) for s in p.sections])
     f_rep = repealed_refs(sec_pairs, d.internal)
     thm = {
         "internal": f"{name}_internal_faults",
         "external": f"{name}_external_faults",
         "parent": f"{name}_parent_faults",
-        "duplicate": f"{name}_duplicate_sections",
+        "order": f"{name}_numbering",
         "repealed": f"{name}_repealed_refs",
     }
     lines.append(f"theorem {thm['internal']} : internalFaults {name} = {lean_list([pair(x) for x in f_int])} := by decide")
     lines.append(f"theorem {thm['external']} : externalFaults docIndex {name} = {lean_list([pair(x) for x in f_ext])} := by decide")
     if d.parent:
         lines.append(f"theorem {thm['parent']} : parentFaults docIndex {name} = {lean_list([pair(x) for x in f_par])} := by decide")
-    lines.append(f"theorem {thm['duplicate']} : duplicateKeys {name} = {lean_list([lean_str(x) for x in f_dup])} := by decide")
+    lines.append(f"theorem {thm['order']} : orderFaults {name} = {lean_list([lean_str(x[0]) for x in f_ord])} := by decide")
     lines.append(f"theorem {thm['repealed']} : repealedRefs {name} = {lean_list([pair(x) for x in f_rep])} := by decide")
     lines.append("")
-    return report.fault_records(d, f_int, f_ext, f_par, f_dup, f_rep, thm, shard)
+    return report.fault_records(d, f_int, f_ext, f_par, f_ord, f_rep, thm, shard)
 
 
 def main() -> None:

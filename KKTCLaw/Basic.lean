@@ -27,12 +27,16 @@ inductive Status where
   | iptal
   deriving DecidableEq, Repr
 
-/-- Bir madde. `key` belgedeki kimliğidir: `"body:30A"` ana metin
-    maddesi, `"ek:1"` ek/cetvel. Kimlik metindir; `30A` sayıya
-    çevrilmez. Mülga maddeler silinmez, yer tutucu olarak kalır:
-    aksi halde onlara yapılan atıflar yanlışlıkla kırık görünür. -/
+/-- Bir madde. `key` belgedeki kimliğidir (`"body:30A"`); atıflar buna
+    bakar. `ord` sıralama değeridir: madde numarası × 100 + ek harfin
+    sırası (`30` → 3000, `30A` → 3001). Numaralandırma kontrolü dize
+    yerine bu sayıyı karşılaştırır; çekirdekte Nat karşılaştırması
+    hızlandırılmıştır, dize karşılaştırması değildir. Mülga maddeler
+    silinmez, yer tutucu olarak kalır: aksi halde onlara yapılan
+    atıflar yanlışlıkla kırık görünür. -/
 structure Section where
   key : String
+  ord : Nat
   status : Status
   deriving Repr
 
@@ -84,13 +88,19 @@ def externalFaults (index : List String) (i : Instr) : List (String × String) :
 def parentFaults (index : List String) (i : Instr) : List (String × String) :=
   unresolved index i.parentRefs
 
-/-- Aynı kimlikle ikinci kez geçen maddeler (ikinci ve sonraki her geçiş). -/
-def duplicateKeys (i : Instr) : List String :=
-  go (keys i) []
+/-- Numaralandırma tutarlılığı: sıralama değeri kendinden önceki en
+    büyük değerden büyük olmayan maddeler (aynı numara ikinci kez ya da
+    geriye giden numara). Liste boşsa maddeler kesin artan sıradadır,
+    dolayısıyla her madde numarası tektir. Doğrusal: her madde bir kez
+    karşılaştırılır. -/
+def orderFaults (i : Instr) : List String :=
+  go i.sections none
 where
-  go : List String → List String → List String
+  go : List Section → Option Nat → List String
     | [], _ => []
-    | k :: ks, seen => if seen.contains k then k :: go ks seen else go ks (k :: seen)
+    | s :: ss, none => go ss (some s.ord)
+    | s :: ss, some prev =>
+      if Nat.blt prev s.ord then go ss (some s.ord) else s.key :: go ss (some prev)
 
 /-- Çözülen ama yürürlükte olmayan (mülga ya da iptal) maddeye iç atıf. -/
 def repealedRefs (i : Instr) : List (String × String) :=

@@ -20,6 +20,7 @@ CODES = {
     "parent_missing": "Tüzüğün dayandığı yasa metinden çıkarılamadı",
     "parent_not_in_index": "Tüzüğün dayanak yasası külliyatta yok",
     "duplicate_section": "Aynı madde numarası iki kez",
+    "section_order": "Madde numarası geriye gidiyor (önceki maddeden küçük)",
     "ref_to_repealed": "Mülga ya da iptal edilmiş maddeye atıf",
 }
 
@@ -28,7 +29,7 @@ def _fid(doc: str, code: str, site: str, target: str, occ: int) -> str:
     return hashlib.sha1(f"{doc}|{code}|{site}|{target}|{occ}".encode()).hexdigest()[:12]
 
 
-def fault_records(d, f_int, f_ext, f_par, f_dup, f_rep, thm, shard) -> list[dict]:
+def fault_records(d, f_int, f_ext, f_par, f_ord, f_rep, thm, shard) -> list[dict]:
     p = d.parsed
     nums = [s.number for s in p.sections]
     max_num = max(nums) if nums else 0
@@ -79,12 +80,13 @@ def fault_records(d, f_int, f_ext, f_par, f_dup, f_rep, thm, shard) -> list[dict
     for site, target in f_par:
         add("parent_missing" if not target else "parent_not_in_index", site, target, thm["parent"], None, d.title[:160])
     seen = Counter()
-    for key in f_dup:
+    for key, o, prev in f_ord:
         seen[key] += 1
-        nth = seen[key] + 1  # ikinci, üçüncü … geçiş
+        code = "duplicate_section" if o == prev else "section_order"
         secs = [s for s in p.sections if s.key == key]
-        text = secs[nth - 1].text if len(secs) >= nth else ""
-        add("duplicate_section", key, key, thm["duplicate"], key.split(":", 1)[1], extract.snippet(text, 0, 0, 160))
+        nth = min(seen[key], len(secs) - 1) if code == "duplicate_section" else 0
+        text = secs[nth].text if secs else ""
+        add(code, key, key, thm["order"], key.split(":", 1)[1], extract.snippet(text, 0, 0, 160))
     rep = set(f_rep)
     for (site, target, pos), m in zip(d.internal, int_meta):
         if (site, target) not in rep:
