@@ -428,7 +428,14 @@ def _write_text_cache(url: str, payload: dict[str, Any]) -> None:
 #      margin column where consolidated texts print the article number and
 #      heading (KTFD Anayasası: 0 articles with pypdf, 139 with pdftotext;
 #      lean-kktc-law issue #154: 135 of 229 lost articles back on 157 documents)
-EXTRACTOR_VERSION = 2
+#   3: same candidates, but gaps are counted up to the highest article number any
+#      candidate reaches. Version 2 counted each text against its own highest
+#      number, so a text that lost the LAST article (often "Tüzük yapma yetkisi",
+#      right before the schedules) had no gap there and could win: Fasıl 302
+#      m.43 and Fasıl 171 m.44 disappeared, leaving every regulation made under
+#      them pointing at a missing article. On the 157 + 60 measured documents:
+#      articles 5025 -> 5111, documents losing their last article 10 -> 5.
+EXTRACTOR_VERSION = 3
 
 
 def _pdftotext_layout(pdf: bytes) -> str:
@@ -479,33 +486,46 @@ def _doc_to_pdf(data: bytes, suffix: str) -> bytes:
         return out.read_bytes() if out.exists() else b""
 
 
-def article_quality(text: str) -> tuple[int, int]:
-    """(missing article numbers between 1 and the highest, -articles): smaller is better.
-
-    A text whose split finds no article at all ranks last.
-    """
+def article_numbers(text: str) -> set[int]:
+    """Article numbers the split finds in a text."""
     nums = set()
     for chunk in split_articles(clean_text(text)):
         m = re.match(r"Madde (\d+)", chunk.ref or "")
         if chunk.kind == "article" and m:
             nums.add(int(m.group(1)))
+    return nums
+
+
+def article_quality(text: str, upto: int | None = None) -> tuple[int, int]:
+    """(article numbers missing between 1 and ``upto``, -articles): smaller is better.
+
+    ``upto`` defaults to the text's own highest number; _choose passes the
+    highest number any candidate reaches, so losing the last article counts.
+    A text whose split finds no article at all ranks last.
+    """
+    nums = article_numbers(text)
     if not nums:
         return (10**6, 0)
-    return (len(set(range(1, max(nums) + 1)) - nums), -len(nums))
+    top = max(upto or 0, max(nums))
+    return (len(set(range(1, top + 1)) - nums), -len(nums))
 
 
 def _choose(payload: dict[str, Any], alternatives: list[tuple[str, str]]) -> dict[str, Any]:
     """Keep the payload's text unless an alternative splits into articles with fewer gaps."""
-    base = article_quality(payload.get("text") or "")
-    quality = {str(payload.get("method")): list(base)}
-    best_q, best = base, None
-    for method, text in alternatives:
-        if not text:
-            continue
-        q = article_quality(text)
-        quality[method] = list(q)
-        if q < best_q:
-            best_q, best = q, (method, text)
+    cands = [(str(payload.get("method")), payload.get("text") or "")] + [(m, t) for m, t in alternatives if t]
+    nums = {m: article_numbers(t) for m, t in cands}
+    upto = max((max(n) for n in nums.values() if n), default=0)
+
+    def q(m: str) -> tuple[int, int]:
+        n = nums[m]
+        return (10**6, 0) if not n else (len(set(range(1, max(upto, max(n)) + 1)) - n), -len(n))
+
+    quality = {m: list(q(m)) for m, _ in cands}
+    base_m = cands[0][0]
+    best_q, best = q(base_m), None
+    for method, text in cands[1:]:
+        if q(method) < best_q:
+            best_q, best = q(method), (method, text)
     if best:
         payload = dict(payload, method=best[0], text=best[1], status="full" if len(best[1]) >= 300 else payload.get("status"))
     payload["quality"] = quality
