@@ -152,6 +152,7 @@ def _content_for(doc: dict[str, Any]) -> str:
             "status": cached.get("status"),
             "method": cached.get("method"),
             "bytes": cached.get("bytes"),
+            "extractor": cached.get("extractor") or 1,
         }
         return cached["text"]
     return ""

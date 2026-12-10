@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS versions (
     source_updated TEXT,
     chars INTEGER NOT NULL,
     content_z BLOB NOT NULL,
+    extractor INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (doc_id, version)
 );
 
@@ -210,6 +211,10 @@ def diff_sections(old_text: str, new_text: str, doc_type: str) -> list[dict[str,
 def open_history(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
+    # history.db files made before the extractor column existed
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(versions)")}
+    if cols and "extractor" not in cols:
+        conn.execute("ALTER TABLE versions ADD COLUMN extractor INTEGER NOT NULL DEFAULT 1")
     conn.executescript(HISTORY_SCHEMA)
     return conn
 
@@ -237,10 +242,10 @@ def record_versions(
     now = now or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     conn = open_history(history_path)
     latest = {
-        row[0]: (row[1], row[2], row[3])
+        row[0]: (row[1], row[2], row[3], row[4])
         for row in conn.execute(
             """
-            SELECT v.doc_id, v.version, v.checksum, v.chars FROM versions v
+            SELECT v.doc_id, v.version, v.checksum, v.chars, v.extractor FROM versions v
             JOIN (SELECT doc_id, MAX(version) AS version FROM versions GROUP BY doc_id) m
               ON m.doc_id = v.doc_id AND m.version = v.version
             """
@@ -271,11 +276,12 @@ def record_versions(
             continue
         version = (previous[0] + 1) if previous else 1
         extra = doc.get("extra") or {}
+        extractor = int((extra.get("extraction") or {}).get("extractor") or 1)
         conn.execute(
             """
             INSERT INTO versions (doc_id, version, checksum, captured_at, title, type,
-                                  source_url, source_updated, chars, content_z)
-            VALUES (?,?,?,?,?,?,?,?,?,?)
+                                  source_url, source_updated, chars, content_z, extractor)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 doc_id,
@@ -288,10 +294,19 @@ def record_versions(
                 extra.get("source_updated"),
                 len(canonical),
                 _pack(clean_text(content)),
+                extractor,
             ),
         )
         if not previous:
             counts["baseline"] += 1
+            continue
+        if previous[3] != extractor:
+            # The text was extracted again by a newer method (sources.EXTRACTOR_VERSION):
+            # the difference is the extraction, not an amendment. Stored as a new
+            # baseline with no change rows. An amendment published in the very same
+            # week is not reported as such; it is still in the stored text.
+            counts["rebaseline"] += 1
+            log.info("history: %s v%d -> v%d rebaselined (extractor %d -> %d)", doc_id, previous[0], version, previous[3], extractor)
             continue
         old_blob = conn.execute(
             "SELECT content_z FROM versions WHERE doc_id = ? AND version = ?", (doc_id, previous[0])
@@ -333,6 +348,7 @@ def record_versions(
         "tracking_since": since,
         "tracked": counts["tracked"],
         "baseline": counts["baseline"],
+        "rebaseline": counts["rebaseline"],
         "changed": counts["changed"],
         "skipped": counts["skipped"],
     }

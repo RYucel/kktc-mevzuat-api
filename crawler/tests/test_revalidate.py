@@ -32,9 +32,9 @@ class FakeServer:
 def extractions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[bytes]:
     seen: list[bytes] = []
 
-    def fake_extract(url: str, data: bytes) -> dict:
+    def fake_extract(url: str, data: bytes, articles: bool = False) -> dict:
         seen.append(data)
-        return {"status": "full", "method": "fake", "text": data.decode("utf-8")}
+        return {"status": "full", "method": "fake", "text": data.decode("utf-8"), "extractor": sources.EXTRACTOR_VERSION}
 
     monkeypatch.setattr(sources, "TEXT_DIR", tmp_path / "text")
     monkeypatch.setattr(sources, "extract_document_text", fake_extract)
@@ -63,7 +63,8 @@ def test_same_name_new_content_is_extracted_again(extractions: list[bytes]) -> N
 
 
 def test_old_cache_entries_get_a_fingerprint_without_reextraction(extractions: list[bytes]) -> None:
-    doc = {"pdf_url": URL}
+    # A court decision: no article-aware extraction, so an old entry is never re-extracted.
+    doc = {"pdf_url": URL, "type": "karar"}
     sources._write_text_cache(URL, {"status": "full", "method": "pypdf", "text": "eski metin"})
     server = FakeServer(b"dosya baytlari")
     assert fetch_text_for(doc, server, revalidate=True)["text"] == "eski metin"
@@ -134,3 +135,15 @@ def test_cached_404_is_not_retried(extractions: list[bytes]) -> None:
     fetch_text_for(doc, server)
     assert fetch_text_for(doc, server, retry_errors=True)["status"] == "error"
     assert server.gets == 1
+
+
+def test_legislation_from_an_older_extractor_is_extracted_again(extractions: list[bytes]) -> None:
+    doc = {"pdf_url": URL, "type": "yasa"}
+    server = FakeServer(b"ayni dosya")
+    sources._write_text_cache(URL, {"status": "full", "method": "pypdf", "text": "eski metin",
+                                    "sha256": sources._sha256(b"ayni dosya")})
+    assert fetch_text_for(doc, server, revalidate=True)["text"] == "ayni dosya"
+    assert len(extractions) == 1
+    # now current: the same bytes are not extracted a second time
+    assert fetch_text_for(doc, server, revalidate=True)["text"] == "ayni dosya"
+    assert len(extractions) == 1

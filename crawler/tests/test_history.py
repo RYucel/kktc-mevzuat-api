@@ -100,3 +100,33 @@ def test_copy_history_into_search_db(tmp_path: Path) -> None:
     ops = json.loads(conn.execute("SELECT ops_json FROM changes WHERE ref = 'Madde 2'").fetchone()[0])
     assert any(op == "+" for op, _ in ops)
     conn.close()
+
+
+def test_new_extractor_is_a_rebaseline_not_an_amendment(tmp_path: Path) -> None:
+    history = tmp_path / "history.db"
+    record_versions([_doc(LAW)], history, now="2026-11-02T00:00:00Z")
+    re_extracted = _doc(AMENDED, extra={"extraction": {"extractor": 2}})
+    run = record_versions([re_extracted], history, now="2026-12-14T00:00:00Z")
+    assert run["rebaseline"] == 1 and run["changed"] == 0
+    conn = sqlite3.connect(history)
+    assert conn.execute("SELECT COUNT(*) FROM changes").fetchone()[0] == 0
+    assert conn.execute("SELECT MAX(version), MAX(extractor) FROM versions").fetchone() == (2, 2)
+    # a later real change under the same extractor is reported as usual
+    later = record_versions([_doc(LAW, extra={"extraction": {"extractor": 2}})], history, now="2026-12-21T00:00:00Z")
+    assert later["changed"] == 1 and later["rebaseline"] == 0
+
+
+def test_history_without_extractor_column_is_migrated(tmp_path: Path) -> None:
+    history = tmp_path / "history.db"
+    conn = sqlite3.connect(history)
+    conn.execute(
+        "CREATE TABLE versions (doc_id TEXT NOT NULL, version INTEGER NOT NULL, checksum TEXT NOT NULL,"
+        " captured_at TEXT NOT NULL, title TEXT, type TEXT, source_url TEXT, source_updated TEXT,"
+        " chars INTEGER NOT NULL, content_z BLOB NOT NULL, PRIMARY KEY (doc_id, version))"
+    )
+    conn.commit()
+    conn.close()
+    run = record_versions([_doc(LAW)], history, now="2026-11-02T00:00:00Z")
+    assert run["baseline"] == 1
+    cols = {row[1] for row in sqlite3.connect(history).execute("PRAGMA table_info(versions)")}
+    assert "extractor" in cols
