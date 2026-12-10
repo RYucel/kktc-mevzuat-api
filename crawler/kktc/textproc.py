@@ -1175,6 +1175,11 @@ def split_articles(text: str) -> list[Chunk]:
 # Annexes after the last article: "EK", "Ek – 1", "EK I", "CETVEL", forms.
 _ANNEX_RE = re.compile(r"(?:(?<=\n)|(?<=\s{2}))(?:E[Kk](?:[ \t]*[–\-—][ \t]*\d+|[ \t]+[IVX\d]+|[ \t]*\n)|EKLER\b|CETVEL\b|[IVX]+\.?[ \t]*CETVEL\b)")
 _IN_FORCE_RE = re.compile(r"yürürlüğe\s+gir", re.I)
+# The entry-into-force article proper: a "Yürürlüğe Giriş" heading or "yürürlüğe
+# girer / girecektir / girmiş sayılır". "Bu Yasanın yürürlüğe girmesi üzerine" in an
+# earlier article (Fasıl 302 m.41) is not one; the loose match is only a fallback.
+_IN_FORCE_LOOSE_RE = re.compile(r"yürürlüğe\s+g[iı]r(?!me|iş)", re.I)
+_IN_FORCE_HEAD_RE = re.compile(r"(?-i:YÜRÜRLÜĞE GİRİŞ)|yürürlüğe\s+(?:giriş[ \t]*(?:\n|\d)|(?:Giriş\s+)?g[iı]r(?:er\b|ecek|mektedir|miş))", re.I)
 _FORM_FIELD_RE = re.compile(r"\.{6,}|(?:\.\s?){8,}")
 
 
@@ -1256,13 +1261,20 @@ def _cut_annexes(text: str, selected: list[dict]) -> tuple[list[dict], Optional[
     2026), so their text could be cited as "Madde 15". Returns the articles up
     to the entry-into-force article, and where the annex text starts.
     """
-    in_force = None
-    in_force_all: list[int] = []
-    for idx, cand in enumerate(selected):
-        head = text[cand["pos"] : cand["pos"] + 260]
-        if "Yürürlüğe Giriş" in head or "YÜRÜRLÜĞE GİRİŞ" in head or _IN_FORCE_RE.search(head):
-            in_force = idx
-            in_force_all.append(idx)
+    heads = [text[cand["pos"] : cand["pos"] + 260] for cand in selected]
+    in_force_all = [idx for idx, head in enumerate(heads) if _IN_FORCE_HEAD_RE.search(head)]
+    if not in_force_all:
+        # "Yürürlükten Kaldırma 17. Bu Tüzüğün yürürlüğe girdiği tarihten ...": the
+        # last article of a tüzük whose entry-into-force article was lost. "43. Bu
+        # Yasanın yürürlüğe girdiği tarihte ..." without such a heading is not
+        # (Fasıl 171, whose m.44 followed it).
+        in_force_all = [
+            idx
+            for idx, head in enumerate(heads)
+            if "Yürürlüğe Giriş" in head
+            or (selected[idx].get("title", "").startswith("Yürürlü") and _IN_FORCE_LOOSE_RE.search(head))
+        ]
+    in_force = in_force_all[-1] if in_force_all else None
     if in_force is None:
         return selected, None
     # A form or sample contract printed right after the entry-into-force
@@ -1279,6 +1291,9 @@ def _cut_annexes(text: str, selected: list[dict]) -> tuple[list[dict], Optional[
     if in_force == len(selected) - 1:
         return selected, None
     marker = _ANNEX_RE.search(text, search_from)
+    # "EK III\n\nA.E. 321": a margin reference to an amending act, not an annex
+    while marker and _MARGIN_REF_AFTER_RE.match(text, marker.end()):
+        marker = _ANNEX_RE.search(text, marker.end())
     following = selected[in_force + 1 :]
     if marker and marker.start() <= following[0]["pos"] + 40:
         return selected[: in_force + 1], marker.start()
@@ -1288,7 +1303,11 @@ def _cut_annexes(text: str, selected: list[dict]) -> tuple[list[dict], Optional[
         end = selected[i + 1]["pos"] if i + 1 < len(selected) else len(text)
         return text[cand["pos"] : end]
     forms = [i for i in range(in_force + 1, len(selected)) if _FORM_FIELD_RE.search(body(i))]
-    if forms and len(forms) * 2 >= len(following):
+    # "Madde 11. Bu Kanunu İcra Hey'eti yürütür." right after a short in-force
+    # article is law even when a later transitional article has dotted blanks
+    # (Kıbrıs Türk Cemaat Kanunu 10/1961); a treaty printed after it is not.
+    short_in_force = len(body(in_force)) <= 600 and in_force + 1 not in forms
+    if forms and len(forms) * 2 >= len(following) and not short_in_force:
         return selected[: in_force + 1], selected[in_force + 1]["pos"]
     return selected, None
 
