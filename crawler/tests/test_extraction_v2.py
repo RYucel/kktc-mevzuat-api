@@ -51,3 +51,20 @@ def test_outdated_extractor_is_extracted_again_from_same_bytes(monkeypatch) -> N
     assert _redownload("https://e.invalid/a.pdf", cached, _Client(data), 10**9, articles=False) is None
     current = dict(cached, extractor=EXTRACTOR_VERSION)
     assert _redownload("https://e.invalid/a.pdf", current, _Client(data), 10**9, articles=True) is None
+
+
+# the last article (often the regulation-making power) lost in one candidate
+NO_LAST = "\n\n".join(f"Başlık {n}\n{n}. (1) Bu maddenin kuralları uygulanır ve ayrıntılar burada yazılıdır." for n in range(1, 8))
+ONE_GAP = "\n\n".join(
+    (f"Başlık {n}\n{n}. (1) Bu maddenin kuralları uygulanır ve ayrıntılar burada yazılıdır." if n != 3
+     else "(1) Bu maddenin kuralları uygulanır ve ayrıntılar burada yazılıdır.")
+    for n in range(1, 9)
+)
+
+
+def test_losing_the_last_article_counts_as_a_gap() -> None:
+    # v2 ranked NO_LAST (0 gaps up to 7) above ONE_GAP (1 gap up to 8); both miss one article,
+    # so the tie goes to the original text, which keeps the last article
+    kept = _choose({"method": "pypdf", "text": ONE_GAP, "status": "full"}, [("pdftotext-layout", NO_LAST)])
+    assert kept["method"] == "pypdf"
+    assert kept["quality"]["pdftotext-layout"][0] == 1
