@@ -171,6 +171,14 @@ export function lightStem(token: string): string {
 }
 
 /** Build a safe FTS5 MATCH expression from a free-text query. */
+// Number words that statutes usually write as digits. Left out: "bir" (also
+// the indefinite article), "on" (folded "ön"), "yüz" and "bin" (also nouns
+// and verbs). Folded spellings.
+const NUMBER_WORDS: Record<string, string> = {
+  iki: "2", uc: "3", dort: "4", bes: "5", alti: "6", yedi: "7", sekiz: "8", dokuz: "9",
+  yirmi: "20", otuz: "30", kirk: "40", elli: "50", altmis: "60", yetmis: "70", seksen: "80", doksan: "90",
+};
+
 export function buildMatch(query: string, mode: "all" | "any" | "phrase" = "all", stem = false): string {
   const normalized = normalizeQuery(query).trim();
   if (!normalized) return "";
@@ -204,6 +212,12 @@ export function buildMatch(query: string, mode: "all" | "any" | "phrase" = "all"
     }
     const folded = raw.replace(/[^\p{L}\p{N}]+/gu, "");
     if (folded.length < 2) continue;
+    // "Beş yıldızlı otel": the fee schedule says "5 yıldızlı otel" (Fasıl 138).
+    const digit = NUMBER_WORDS[folded];
+    if (digit) {
+      parts.push(`(${escapeFtsTerm(folded)} OR "${digit}")`);
+      continue;
+    }
     const isFraction = /^f\d+of\d+$/.test(folded);
     const term = stem && !isFraction ? lightStem(folded) : folded;
     parts.push(isFraction || term.length < 3 ? escapeFtsTerm(term) : `${escapeFtsTerm(term)}*`);
