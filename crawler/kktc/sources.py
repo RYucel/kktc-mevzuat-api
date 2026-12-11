@@ -802,8 +802,8 @@ def merge_documents(catalogs: Iterable[list[dict[str, Any]]]) -> list[dict[str, 
                 elif doc.get("pdf_url") and existing.get("content"):
                     # mahkemeler.net's inline text (YasaMetin) would otherwise stand in for
                     # the government PDF, which is then never read: 7/1979 kept a text
-                    # missing m.57-58, 99-100 and 106. It stays as a fallback; the build
-                    # keeps whichever of the two splits into more articles (cli._content_for).
+                    # missing m.57-58, 99-100 and 106. The government copy is the current one;
+                    # the inline text is only a fallback when the PDF yields no text.
                     existing["extra"]["inline_text"] = existing.pop("content")
                 existing["extra"].update({k: v for k, v in (doc.get("extra") or {}).items() if v})
             elif doc.get("content") and existing.get("source") == "gov" and existing.get("pdf_url") and not existing.get("content"):

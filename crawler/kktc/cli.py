@@ -149,10 +149,12 @@ def _content_for(doc: dict[str, Any]) -> str:
     cached = _read_text_cache(url)
     inline = (doc.get("extra") or {}).get("inline_text") or ""
     if cached and cached.get("text"):
-        if inline and _article_count(inline, doc) > _article_count(cached["text"], doc):
-            # the government PDF splits worse than mahkemeler.net's inline text
-            # (Fasıl 138: 15 articles against 23); keep the inline text
-            return inline
+        # mevzuat.gov.ct.tr keeps the current consolidated text; mahkemeler.net's
+        # inline copy may predate the last amendments. The PDF wins even where it
+        # splits into fewer articles (Fasıl 138): that is a splitter fault to fix,
+        # not a reason to serve an older text.
+        if inline:
+            doc.setdefault("extra", {})["inline_articles"] = _article_count(inline, doc)
         doc.setdefault("extra", {})["extraction"] = {
             "status": cached.get("status"),
             "method": cached.get("method"),

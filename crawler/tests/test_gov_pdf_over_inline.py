@@ -24,11 +24,12 @@ def test_inline_text_moves_aside_in_either_order():
         assert doc["extra"]["inline_text"] == INLINE
 
 
-def test_build_keeps_the_text_with_more_articles(monkeypatch):
+def test_build_prefers_the_government_pdf(monkeypatch):
     (doc,) = sources.merge_documents([[_mah(INLINE)], [_gov()]])
     monkeypatch.setattr(cli, "_read_text_cache", lambda url: {"text": PDF, "status": "full", "method": "pypdf", "extractor": 3})
     assert cli._content_for(dict(doc, extra=dict(doc["extra"]))) == PDF
+    # the current text wins even when it splits into fewer articles
     monkeypatch.setattr(cli, "_read_text_cache", lambda url: {"text": INLINE[:60], "status": "full", "method": "pypdf", "extractor": 3})
-    assert cli._content_for(dict(doc, extra=dict(doc["extra"]))) == INLINE
+    assert cli._content_for(dict(doc, extra=dict(doc["extra"]))) == INLINE[:60]
     monkeypatch.setattr(cli, "_read_text_cache", lambda url: None)
     assert cli._content_for(dict(doc, extra=dict(doc["extra"]))) == INLINE
