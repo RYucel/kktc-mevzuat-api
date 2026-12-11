@@ -600,3 +600,60 @@ def test_lower_case_long_heading_before_first_subsection():
         "vergi muafiyetleri 3. (1) Gümrüklerle ilgili diğer mevzuat kuralları saklıdır.\n"
     )
     assert "Madde 3" in [c.ref for c in chunk_document(text, "yasa") if c.kind == "article"]
+
+
+# lean-kktc-law check (11 Dec 2026): lettered articles, odd number formats,
+# numbering gaps. Ported from lean-kktc-law tools/extract.py.
+
+
+def _arts(text: str, doc_type: str = "yasa") -> list[str]:
+    return [c.ref for c in chunk_document(text, doc_type) if c.kind == "article"]
+
+
+def test_spaced_lettered_articles() -> None:
+    # yasa-13-1976 "25 B.", yasa-fasil-262 "Çek 73 B. (1)"
+    text = (
+        "Kısa isim 1. Bu Yasa, Avukatlar Yasası olarak isimlendirilir ve uygulanır.\n\n"
+        "Onur Kurulu 2. (1) Onur Kurulu Genel Kurul tarafından seçilen beş üyeden oluşur ve görev yapar.\n\n"
+        "Disiplin Suç ve Cezaları\n2 A.\n\nOnur Kurulu, Birlik üyelerinin eylem ve davranışlarını inceler ve karar verir.\n\n"
+        "Çek 2 B. (1) Çek karneleri bankalarca basılır veya bastırılır ve müşteriye verilir.\n\n"
+        "Yürürlüğe Giriş 3. Bu Yasa, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
+    )
+    assert _arts(text) == ["Madde 1", "Madde 2", "Madde 2A", "Madde 2B", "Madde 3"]
+
+
+def test_gap_recovered_inside_previous_article() -> None:
+    # tuzuk-1024-2018 "Kuş Gribi ve 59. (1)": 58 jumps to 60
+    text = (
+        "Kısa İsim 1. Bu Tüzük, Hayvan Sağlığı Tüzüğü olarak isimlendirilir ve uygulanır.\n\n"
+        "Kapsam 2. Bu Tüzük hayvan hastalıklarına karşı alınacak önlemleri kapsar ve uygulanır.\n"
+        "Kuş Gribi ve 3. (1) Kuş gribi görülen işletmelerde Daire gerekli önlemleri alır ve bildirir.\n\n"
+        "Yürürlüğe Giriş 4. Bu Tüzük, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
+    )
+    chunks = {c.ref: c.text for c in chunk_document(text, "tuzuk") if c.kind == "article"}
+    assert list(chunks) == ["Madde 1", "Madde 2", "Madde 3", "Madde 4"]
+    assert chunks["Madde 3"].startswith("Kuş Gribi ve 3. (1)")
+
+
+def test_odd_number_formats() -> None:
+    # "2.- (1)" yasa-46-1963, "23 .\n\n(1)" tuzuk-200-2022, "7- 1." tuzuk-39-2002
+    text = (
+        "Kısa isim 1. Bu Kanun, Deniz Ticaret Kanunu olarak isimlendirilir ve okunur.\n\n"
+        "Tefsir 2.- (1) Bu Kanunda, metin başka türlü gerektirmedikçe terimler anlatır.\n\n"
+        "Çiğ Süt ve 3 .\n\n(1) Kolostrum ve çiğ sütün kalite kriterleri Bakanlıkça belirlenir.\n\n"
+        "4- 1. Bankalar, kredilerine ve diğer alacaklarına karşılık ayırır.\n\n"
+        "Yürürlüğe Giriş 5. Bu Kanun, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
+    )
+    assert _arts(text) == ["Madde 1", "Madde 2", "Madde 3", "Madde 4", "Madde 5"]
+
+
+def test_numbers_that_are_not_articles() -> None:
+    # an amount, an annex list, a reference, a transitional article
+    text = (
+        "Kısa isim 1. Bu Tüzük, Harçlar Tüzüğü olarak isimlendirilir ve uygulanır.\n\n"
+        "Harç 2. Esas Tüzük, \"250.- TL\" söz dizisi kaldırılmak ve yerine \"265.- TL\" konmak suretiyle değiştirilir. "
+        "Bu Yasanın 2 A. maddesi saklıdır. Geçici Madde 3. Geçici hüküm burada yer alır ve uygulanır.\n"
+        "17. Asetaldehit\n20. Akrolein\n21 . Kadmiyum, krom, demir\n\n"
+        "Yürürlüğe Giriş 5. Bu Tüzük, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
+    )
+    assert _arts(text, "tuzuk") == ["Madde 1", "Madde 2", "Madde 5"]

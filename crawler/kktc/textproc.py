@@ -231,9 +231,20 @@ def clean_text(text: str) -> str:
     # 119 statutes started at article 2 (30 Nov 2026).
     text = _ARTICLE_ONE_RE.sub("1.", text)
     text = _MARGIN_BEFORE_ONE_RE.sub(r"\g<pre> 1.", text)
+    # Article numbers written oddly (lean-kktc-law check, 11 Dec 2026):
+    #   "Tefsir 2.- (1)" (yasa-46-1963), "Çiğ Süt ve 23 .\n\n(1)" and
+    #   "Yürürlüğe 3 . Bu" (tuzuk-200-2022), "7- 1. Bankalar" (tebliğ, tuzuk-39-2002)
+    text = _DOT_DASH_RE.sub(r"\1.", text)
+    text = _SPACED_DOT_RE.sub(r"\1.", text)
+    text = _DASH_ARTICLE_RE.sub(r"\1. (\2) ", text)
     return text.strip()
 
 
+# not "250.- TL" (an amount) nor "21 . Kadmiyum" (an annex list): only before a
+# paragraph number "(1)" or a word that starts a sentence
+_DOT_DASH_RE = re.compile(r"(?<![\w./\"“])(\d{1,3}[A-Z]?)\.-(?=[ \t]+(?:\(\d|[A-ZÇĞİÖŞÜ][a-zçğıöşü]))")
+_SPACED_DOT_RE = re.compile(r"(?<![\w./])(\d{1,3}[A-Z]?)[ \t]+\.(?=[ \t]*(?:\n[ \t]*){0,2}\(\d|[ \t]+(?:Bu|Esas)[ \t])")
+_DASH_ARTICLE_RE = re.compile(r"(?m)^(\d{1,3})[ \t]*-[ \t]*(\d{1,2})\.\s+(?=[A-ZÇĞİÖŞÜa-zçğıöşü(])")
 _ARTICLE_ONE_RE = re.compile(r"(?<![\w.])[ıl]\.(?=[ \t]+Bu[ \t]+(?:Tüzük|Yasa|Tebliğ|Yönetmelik|İçtüzük|Emirname|Kararname))")
 _MARGIN_BEFORE_ONE_RE = re.compile(
     r"(?P<pre>(?:Kısa İsim|Kısa isim|Kısa Ad)\b[^\n]{0,200}?)(?:[ \t]+(?:A\.[ \t]?E\.?|R\.[ \t]?G\.?|Ek|EK)[ \t]?[IVX\d]+)+[ \t]+1\.(?=[ \t]+Bu[ \t])"
@@ -942,6 +953,8 @@ def _inline_articles(text: str, selected: list[dict], end: Optional[int]) -> lis
                 title = m.group("title")
                 if int(m.group("num")) != want or title.split()[0] in _INLINE_NOT_TITLE:
                     continue
+                if _MADDE_BEFORE_RE.search(title) or _TRANSITIONAL_RE.match(title):
+                    continue  # "Geçici Madde 3." is a transitional article, not article 3
                 if _INLINE_REF_AFTER_RE.match(text, m.end()) or not _looks_like_title(title):
                     continue
                 # The previous article keeps a real body, and this is not a
@@ -993,6 +1006,105 @@ def _relaxed_gap_article(text: str, cur: dict, want: int, stop: int) -> Optional
         title = before.strip()[-80:]
         return {"pos": m.start(), "num": want, "suf": "", "title": title, "priority": 3}
     return None
+
+
+# Gap and suffix recovery, after lean-kktc-law tools/extract.py (recover_gaps,
+# recover_suffixes). Where the selected numbers jump by at most MAX_GAP, the
+# missing numbers are looked up in order inside the previous article as
+# "59. (1)" / "59. Büyük harf" (a margin heading on the number's line kept
+# them out); after the last part of article N, "N A.", "N B." ... in order
+# ("41/2016 25 B. Onur Kurulu ..."). A number cited as "bu Yasanın 25'inci"
+# is a reference, not a start. Nothing is skipped: the first miss stops.
+MAX_GAP = 5
+SUFFIX_ORDER = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"
+_GENITIVE_BEFORE_RE = re.compile(r"(?:Yasa|Tüzü|Kanun|Yönetmeli|Tebli|Anayasa)\w*[ \t]*\n?[ \t]*$")
+
+
+def _embedded(num: int, letter: str = "") -> re.Pattern:
+    if letter:
+        # "1 A.E. 652" (Gazette number) and "11A. Maddesi" (reference) are not starts
+        tail = rf"[ \t]?{letter}[ \t]*\.(?!\d)(?![ \t]*[A-ZÇĞİÖŞÜ]\.)(?![ \t]*[Mm]adde)"
+    else:
+        tail = r"[ \t]*\.(?!\d)"
+    return re.compile(rf"(?<![\d/.,])\b{num}{tail}\s*(?=\(1\)|\(A\)|[A-ZÇĞİÖŞÜ])")
+
+
+_MADDE_BEFORE_RE = re.compile(r"(?:[Mm]adde|MADDE|Geçici|GEÇİCİ)[ \t]*$")
+
+
+def _find_embedded(pat: re.Pattern, text: str, start: int, end: int, num: int) -> Optional[re.Match]:
+    for m in pat.finditer(text, start, end):
+        before = text[max(0, m.start() - 30) : m.start()]
+        if _GENITIVE_BEFORE_RE.search(before) or _MADDE_BEFORE_RE.search(before):
+            continue  # "bu Yasanın 25'inci", "Geçici Madde 2."
+        # a run of margin headings: "Tefsir 2. Amaç ve 3. Kapsam 4." (tuzuk-708-2021)
+        if re.search(rf"(?<![\d.]){num + 1}\.[ \t]", text[m.end() : m.end() + 60]):
+            continue
+        return m
+    return None
+
+
+def _recover_gaps(text: str, selected: list[dict], end: Optional[int]) -> list[dict]:
+    out: list[dict] = []
+    for idx, art in enumerate(selected):
+        out.append(art)
+        nxt = selected[idx + 1] if idx + 1 < len(selected) else None
+        if nxt is None or art["suf"] or nxt["suf"]:
+            continue
+        gap = nxt["num"] - art["num"] - 1
+        if not 1 <= gap <= MAX_GAP:
+            continue
+        cur = art
+        for num in range(art["num"] + 1, nxt["num"]):
+            m = _find_embedded(_embedded(num), text, cur["pos"] + 40, nxt["pos"], num)
+            if not m:
+                break
+            start = _line_heading_start(text, m.start(), cur["pos"])
+            if start - cur["pos"] < 40:
+                break  # would leave the previous article without a body
+            cur = {"pos": start, "num": num, "suf": "", "title": "", "priority": 3}
+            out.append(cur)
+    return out
+
+
+def _recover_suffixes(text: str, selected: list[dict], end: Optional[int]) -> list[dict]:
+    have = {(c["num"], c["suf"]) for c in selected}
+    out: list[dict] = []
+    limit = end if end is not None else len(text)
+    for idx, art in enumerate(selected):
+        out.append(art)
+        nxt = selected[idx + 1] if idx + 1 < len(selected) else None
+        if nxt is not None and nxt["num"] == art["num"]:
+            continue  # not the last of N, NA, NB ...
+        stop = nxt["pos"] if nxt else limit
+        cur = art
+        while True:
+            letters = [SUFFIX_ORDER.find(s[:1].upper()) for n, s in have if n == art["num"] and s]
+            pos = max(letters, default=-1) + 1
+            if pos >= len(SUFFIX_ORDER):
+                break
+            letter = SUFFIX_ORDER[pos]
+            m = _find_embedded(_embedded(art["num"], letter), text, cur["pos"] + 40, stop, -99)
+            if not m:
+                break
+            start = _line_heading_start(text, m.start(), cur["pos"])
+            if start - cur["pos"] < 40:
+                break
+            cur = {"pos": start, "num": art["num"], "suf": letter, "title": "", "priority": 3}
+            out.append(cur)
+            have.add((art["num"], letter))
+    return out
+
+
+def _line_heading_start(text: str, pos: int, floor: int) -> int:
+    """Start of the margin heading in front of a recovered number on its line
+    ("Çek 73 B. (1)", "Kuş Gribi ve 59. (1)"): the line start when what stands
+    before the number is a short heading, else the number itself."""
+    line = text.rfind("\n", floor, pos) + 1
+    head = text[max(line, floor) : pos].strip()
+    if head and len(head) <= 60 and not re.search(r"[.;:]\s*$", head) and head[:1].isupper():
+        return max(line, floor)
+    return pos
 
 
 def _find_restart(text: str) -> Optional[int]:
@@ -1257,6 +1369,7 @@ def split_articles(text: str) -> list[Chunk]:
 
     selected, annex_start = _cut_annexes(text, selected)
     selected = _inline_articles(text, selected, annex_start)
+    selected = _recover_suffixes(text, _recover_gaps(text, selected, annex_start), annex_start)
 
     chunks: list[Chunk] = []
     preface = text[: selected[0]["pos"]].strip()
