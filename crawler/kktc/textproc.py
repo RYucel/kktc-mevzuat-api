@@ -103,7 +103,7 @@ _NUM_RE = re.compile(
 #   "Hayvanı Terk Etmek\n9(2).17/2025 385. (1) ..."
 _FOOTNOTE_NUM_RE = re.compile(
     r"(?m)^[ \t]*\d{1,3}(?:\((?:\d+|[a-zçğıöşü])\))?\.\s*\d{1,4}\s*/\s*\d{4}[ \t]+"
-    r"(?P<num>\d{1,4})(?P<suf>[A-Z])?\.[ \t]+(?P<rest>(?:[A-ZÇĞİÖŞÜ(]|\d{1,4}[’'](?:[a-zçğıöşü]))[^\n]*)$"
+    r"(?P<num>\d{1,4})(?P<suf>[A-Z])?\.(?:[ \t]+|[ \t]*\n(?:[ \t]*\n)*[ \t]*(?=\(1\)))(?P<rest>(?:[A-ZÇĞİÖŞÜ(]|\d{1,4}[’'](?:[a-zçğıöşü]))[^\n]*)$"
 )
 # Some PDFs put the number alone on its line, with the heading above and the
 # body text below: "Yasaları Bilmemek\n7.\nYasaları bilmeme, ...".
@@ -135,7 +135,7 @@ _UNDOTTED_NUM_RE = re.compile(
 #   "Ödeme Sertifikası ve Bu Yasadaki Yükümlülükler Yerine Getirilmeden Vasiyetname
 #    İnfaz veya Tereke İdare Memurluğu Yetkisinin Verilmemesi 12. (1) ..." (39/2007)
 _LONG_TITLE_NUM_RE = re.compile(
-    r"(?m)(?<=\n\n)[ \t]*(?P<title>[A-ZÇĞİÖŞÜ][^\n.,;:()\[\]]{80,200}?)[ \t]+(?P<num>\d{1,4})(?P<suf>[A-Z])?\.[ \t]+(?P<rest>[A-ZÇĞİÖŞÜ(][^\n]*)$"
+    r"(?m)(?<=\n\n)[ \t]*(?P<title>[A-ZÇĞİÖŞÜ][^\n.,;:()\[\]]{50,200}?)[ \t]+(?P<num>\d{1,4})(?P<suf>[A-Z])?\.[ \t]+(?P<rest>[A-ZÇĞİÖŞÜ(][^\n]*)$"
 )
 _AMENDMENT_REF_RE = re.compile(r"^\s*\d{1,3}\s*/\s*\d{4}\b")
 _LAW_PREAMBLE_RE = re.compile(r"Kuzey Kıbrıs Türk Cumhuriyeti Cumhuriyet Meclisi", re.I)
@@ -666,7 +666,10 @@ def _article_candidates(text: str) -> list[dict]:
         words = title.split()
         # a heading: most words capitalised, unlike a sentence of the body
         caps = sum(1 for w in words if w[0].isupper())
-        if len(words) > 22 or caps * 3 < len(words) * 2 or words[0] in _NOT_A_TITLE:
+        # a lower-case heading is accepted when the body opens with "(1)":
+        # "... ithali halinde vergi muafiyetleri 30. (1) Gümrüklerle ..." (37/1983)
+        opens_subsection = m.group("rest").startswith("(1)")
+        if len(words) > 22 or (caps * 3 < len(words) * 2 and not opens_subsection) or words[0] in _NOT_A_TITLE:
             continue
         if _AMENDMENT_REF_RE.match(m.group("rest")):
             continue
@@ -856,12 +859,19 @@ def _select_article_sequence(candidates: list[dict]) -> list[dict]:
     # An unmarked contents list ("Madde 3 . Tasarruf ruhsatı alınması\n\nMadde 6 .
     # Yürürlüğe Giriş") gave 11/1970 a three-article split; a later start that
     # yields a longer sequence is the body.
-    if chosen and len(chosen) <= 3 and all(c["priority"] == 0 for c in chosen):
+    # The whole contents list may be there ("Madde 1 . Kısa İsim\nMadde 2 . Tefsir ..."):
+    # its entries follow each other within a line; the body after it repeats the
+    # numbering with text in between.
+    toc_like = bool(chosen) and all(c["priority"] == 0 for c in chosen) and all(
+        b["pos"] - a["pos"] <= 80 for a, b in zip(chosen, chosen[1:])
+    )
+    if chosen and all(c["priority"] == 0 for c in chosen) and (len(chosen) <= 3 or toc_like):
         for k in starts:
             if candidates[k]["pos"] > chosen[-1]["pos"] and candidates[k]["num"] <= chosen[0]["num"]:
                 longer = _increasing_from(candidates[k:])
-                if len(longer) > len(chosen) + 1:
+                if len(longer) > len(chosen) + 1 or (toc_like and len(longer) >= max(2, len(chosen) - 1)):
                     chosen = longer
+                    break
     return chosen
 
 

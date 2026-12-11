@@ -564,3 +564,39 @@ def test_footnote_with_lettered_subsection_before_number():
         "33(a).27/1982 4. 3’üncü maddede belirtilen puan değerin takdir edilebilmesi için kurallar uygulanır.\n"
     )
     assert "Madde 4" in _article_refs(text)
+
+
+def test_complete_unmarked_contents_list_is_not_the_split():
+    # 11/1970 as stored: the whole contents list, then the body with the amending
+    # acts above undotted numbers
+    text = (
+        "TELSİZ TELGRAF YASASI\n(25/1974 ve 37/1976 sayılı Yasalarla değiştirilmiş şekliyle)\n\n"
+        "Madde 1 . Kısa İsim\nMadde 2 . Tefsir\nMadde 3 . Tasarruf ruhsatı alınması\nMadde 4 . Cezalar\n"
+        "Madde 5 Tüzükler.\nMadde 6 . Yürürlüğe Giriş\n\n"
+        "Meclis aşağıdaki Yasayı yapar:\n\n"
+        "Kısa İsim 1 İşbu Yasa, 1970 Telsiz Telgraf Yasası\nolarak isimlendirilir.\n\n"
+        "Tefsir\nBölüm 307\n2,37/1976\n2\nİşbu Yasada , metin başka türlü gerektirmedikçe tanımlar uygulanır.\n\n"
+        "Tasarruf ruhsatı alınması\nBölüm 307\n3\nTelsiz Telgraf Yasası kapsamına giren cihaz için ruhsat alınır.\n\n"
+        "Cezalar\n4\nİşbu Yasa hükümlerine riayet etmeyenler cezalandırılırlar.\n\n"
+        "Tüzükler\n4,37/1976\n5\nBakanlar Kurulu bu Yasa hükümlerinin tatbiki için Tüzükler yapar.\n\n"
+        "Yürürlüğe\nGiriş\n5,37/1976\n6\nİşbu Yasa, Resmi Gazetede yayınlanmasını müteakip yürürlüğe girer.\n"
+    )
+    arts = {c.ref: c.text for c in chunk_document(text, "yasa") if c.kind == "article"}
+    assert list(arts) == ["Madde 1", "Madde 2", "Madde 3", "Madde 4", "Madde 5", "Madde 6"]
+    assert "Bakanlar Kurulu" in arts["Madde 5"]
+    # the stored text itself (mevzuat.mahkemeler.net, 11/1970)
+    from pathlib import Path
+    stored = (Path(__file__).parent / "fixtures" / "yasa-11-1970.txt").read_text(encoding="utf-8")
+    refs = [c.ref for c in chunk_document(stored, "yasa") if c.kind == "article"]
+    assert refs == ["Madde 1", "Madde 2", "Madde 3", "Madde 3A", "Madde 4", "Madde 5", "Madde 6"]
+
+
+def test_lower_case_long_heading_before_first_subsection():
+    # 37/1983 m.30
+    text = (
+        "Kısa İsim 1. Bu Yasa, Gümrük Yasası olarak isimlendirilir.\n\n"
+        "Tefsir 2. Bu Yasada metin başka türlü gerektirmedikçe tanımlar uygulanır.\n\n"
+        "Devlet sınırları içerisinde üretilen malların ihraç edildikten sonra tekrar ithali halinde "
+        "vergi muafiyetleri 3. (1) Gümrüklerle ilgili diğer mevzuat kuralları saklıdır.\n"
+    )
+    assert "Madde 3" in [c.ref for c in chunk_document(text, "yasa") if c.kind == "article"]
