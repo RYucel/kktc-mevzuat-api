@@ -28,6 +28,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from .amendments import is_amendment as _is_amendment
 from .textproc import fold_tr
 
 log = logging.getLogger(__name__)
@@ -68,7 +69,7 @@ def title_key(title: str) -> str:
 
 
 def is_amendment(title: str) -> bool:
-    return "degisiklik" in fold_tr(title or "")
+    return _is_amendment(title)
 
 
 # Unit text formats. 1: "<title> — <ref>\n<article>". 2 (OPUS-GOREVLER-5

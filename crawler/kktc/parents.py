@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from typing import Iterable, Optional
 
+from .amendments import is_amendment
 from .textproc import fold_tr
 
 # "MAL VE HİZMETLER (DÜZENLEME VE DENETİM) YASASI (21/1977, ..." -> name, first number
@@ -24,11 +25,15 @@ _HEADER = re.compile(
     r"((?:[A-ZÇĞİÖŞÜÂÎÛ0-9][A-ZÇĞİÖŞÜÂÎÛ0-9'’\-.,]*\s+|\([A-ZÇĞİÖŞÜÂÎÛ ,\-]+\)\s+){1,14})YASASI\s*\(+\s*(?:FASIL\s*(\d+)|(\d{1,3})\s*/\s*((?:19|20)\d{2}))"
 )
 # "ÇOCUKLAR YASASI (Fasıl 352, ..." / "YABANCILAR VE MUHACERET YASASI Fasıl 105"
-_FASIL = re.compile(r"YASASI\s*\(?\s*Fas[ıiIİ]l\s*(\d+)", re.I)
+_FASIL = re.compile(r"YASASI\s*\(?\s*Fas[ıiIİ][lıI]\s*(\d+)", re.I)
 # "AVUKATLAR YASASI 14 A Maddesi Uyarınca": an upper-case law name alone
 _NAME_ONLY = re.compile(r"((?:[A-ZÇĞİÖŞÜÂÎÛ][A-ZÇĞİÖŞÜÂÎÛ'’\-.,]*\s+|\([A-ZÇĞİÖŞÜÂÎÛ ,\-]+\)\s+){1,14})YASASI\b")
 # "Şirketler Yasası'nın 93 ... maddesinin" / "Yasasının 4' üncü maddesinin"
 _PROSE = re.compile(r"([A-ZÇĞİÖŞÜ][\wçğıöşüâîû()\- ,]{3,140}?\s+Yasası)\s*['’]?\s*n[ıi]n\b")
+# "Fasıl 274 Evlȃt Edinme Yasası", "Fasıl 189 Tereke İdare Yasası Altında": the chapter before the name
+_FASIL_BEFORE = re.compile(r"Fas[ıiIİ][lıI]\s*(\d+)\s+([^()\d\n]{3,80}?Yasas[ıiIİ])", re.I)
+# Turkish letters read as cp1252 ("YASASý", "Sayýlý"; 2006 PDFs)
+_MOJIBAKE = str.maketrans({"ý": "ı", "þ": "ş", "ð": "ğ", "Ý": "İ", "Þ": "Ş", "Ð": "Ğ"})
 # "60/2000 sayılı"
 _NUMBER = re.compile(r"(?<![\d/])(\d{1,3})\s*/\s*((?:19|20)\d{2})\s*s\s*ay[ıi]l[ıi]\b", re.I)
 
@@ -57,7 +62,7 @@ class LawIndex:
         for doc_id, title in laws:
             self.ids.add(doc_id)
             # Amendment laws ("Şirketler (Değişiklik) Yasası") are never a parent.
-            if "degisiklik" in fold_tr(title):
+            if is_amendment(title):
                 continue
             key = _key(re.sub(r"^\s*\d{1,3}\s*/\s*\d{4}\s+say[ıi]l[ıi]\s+", "", title, flags=re.I))
             self.by_key.setdefault(key, []).append(doc_id)
@@ -89,7 +94,9 @@ class LawIndex:
 
 def parent_law(head: str, index: LawIndex) -> Optional[str]:
     """The id of the law a regulation is made under, from its opening text."""
-    text = re.sub(r"\s+", " ", head or "")
+    text = re.sub(r"\s+", " ", (head or "").translate(_MOJIBAKE))
+    # "YASASý" became "YASASı": upper case again for the header patterns
+    text = re.sub(r"\b([A-ZÇĞİÖŞÜ]{3,})ı\b", r"\1I", text)
     # Skip the list of amending instruments ("[(5.2.2009 – R.G. 27 – ...)]").
     text = re.sub(r"\[\((?:[^\[\]]){0,3000}?\]", " ", text)[:1500]
     for match in _HEADER.finditer(text):
@@ -117,8 +124,29 @@ def parent_law(head: str, index: LawIndex) -> Optional[str]:
         found = index.by_name(match.group(1))
         if found:
             return found
+    # Last: a chapter named before the law, when the name agrees with that chapter's title
+    for match in _FASIL_BEFORE.finditer(text):
+        fasil = f"yasa-fasil-{match.group(1)}"
+        if fasil in index.ids and index.by_name(match.group(2)) == fasil:
+            return fasil
     for match in _NUMBER.finditer(text):
         found = index.by_number(match.group(1), match.group(2))
         if found:
             return found
     return None
+
+
+_REG_KIND = re.compile(r"\b(?:tuzugu|emirnamesi|yonetmeligi|teblig[i]?|kararnamesi)\s*$")
+
+
+def parent_by_title(title: str, index: LawIndex) -> Optional[str]:
+    """'1955 Tereke İdare Tüzüğü' -> 'Tereke İdare Yasası' when such a law is
+    held under exactly that name. Only an exact name: stripping words would
+    take 'Lefke Belediyesi Kanalizasyon Tüzüğü' to some 'Kanalizasyon Yasası'."""
+    folded = _key(title or "")
+    if not _REG_KIND.search(folded):
+        return None
+    name = _REG_KIND.sub("yasasi", folded)
+    name = re.sub(r"^(?:kktc|kuzey kibris turk cumhuriyeti)\s+", "", name).strip()
+    ids = index.by_key.get(name)
+    return ids[0] if ids and len(ids) == 1 else None
