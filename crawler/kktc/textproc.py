@@ -953,11 +953,46 @@ def _inline_articles(text: str, selected: list[dict], end: Optional[int]) -> lis
                     continue
                 found = {"pos": m.start("title"), "num": want, "suf": "", "title": title, "priority": 3}
                 break
+            if not found and nxt is not None:
+                found = _relaxed_gap_article(text, cur, want, stop)
             if not found:
                 break
             out.append(found)
             cur = found
     return out
+
+
+# Inside a numbering gap only: the wanted number opening a subsection list, or a
+# sentence, behind a heading the stricter pattern rejects:
+#   "Hamilelik, 108. (1) Hamile ..." (wrapped heading ending in a comma, 7/1979)
+#   "Bölüm 118 2. Bu Yasada :" (old chapter reference, Fasıl 218)
+#   "(HACCP) 14. (1)", "(*) 17. (1)", "Uygulanma\nsının 25. (1)"
+_GAP_ARTICLE_RE = re.compile(r"(?<![\d/.,(])(?P<num>\d{1,3})\.[ \t]+(?P<open>\(1\)|[A-ZÇĞİÖŞÜ])")
+_GAP_REF_BEFORE_RE = re.compile(
+    r"(?:yasa(?:nın|sının)?|madde(?:si|sinin|ler)?|fıkra(?:sı)?|sayılı|bent|bend|tüzü[ğk]\w*|ve|veya|ile|ilâ|ila|bu|en|ilk|son|%)[ \t]*$",
+    re.I,
+)
+
+
+def _relaxed_gap_article(text: str, cur: dict, want: int, stop: int) -> Optional[dict]:
+    for m in _GAP_ARTICLE_RE.finditer(text, cur["pos"] + 1, stop):
+        if int(m.group("num")) != want:
+            continue
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        before = text[line_start : m.start()]
+        if _GAP_REF_BEFORE_RE.search(before) or _INLINE_REF_AFTER_RE.match(text, m.end("open")):
+            continue
+        # a sentence about the article ("bu Yasanın 4. maddesi") is not its heading;
+        # the "(1)" form needs no more, a bare capital needs a heading-like stretch
+        if m.group("open") != "(1)" and not re.search(r"(?:,|\)|Bölüm \d+)[ \t]*$", before):
+            continue
+        if len(text[cur["pos"] : m.start()].split()) < 8:
+            continue
+        if re.search(rf"(?<![\d.]){want + 1}\.[ \t]", text[m.end() : m.end() + 60]):
+            continue
+        title = before.strip()[-80:]
+        return {"pos": m.start(), "num": want, "suf": "", "title": title, "priority": 3}
+    return None
 
 
 def _find_restart(text: str) -> Optional[int]:
