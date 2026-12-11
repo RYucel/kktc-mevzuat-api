@@ -799,7 +799,15 @@ def merge_documents(catalogs: Iterable[list[dict[str, Any]]]) -> list[dict[str, 
                 existing["pdf_url"] = doc.get("pdf_url") or existing.get("pdf_url")
                 if doc.get("content"):
                     existing["content"] = doc["content"]
+                elif doc.get("pdf_url") and existing.get("content"):
+                    # mahkemeler.net's inline text (YasaMetin) would otherwise stand in for
+                    # the government PDF, which is then never read: 7/1979 kept a text
+                    # missing m.57-58, 99-100 and 106. It stays as a fallback; the build
+                    # keeps whichever of the two splits into more articles (cli._content_for).
+                    existing["extra"]["inline_text"] = existing.pop("content")
                 existing["extra"].update({k: v for k, v in (doc.get("extra") or {}).items() if v})
+            elif doc.get("content") and existing.get("source") == "gov" and existing.get("pdf_url") and not existing.get("content"):
+                existing.setdefault("extra", {})["inline_text"] = doc["content"]
             elif not existing.get("content") and doc.get("content"):
                 existing["content"] = doc["content"]
             existing["_id"] = base_id

@@ -15,7 +15,7 @@ from typing import Any
 from .build import build_database, export_d1, load_d1_state, read_stats
 from . import ocr
 from .history import copy_history_into, record_versions
-from .textproc import parse_consolidation
+from .textproc import chunk_document, clean_text, parse_consolidation
 from .config import DATA_DIR, DB_PATH, DIST_DIR, HISTORY_PATH, MAHKEMELER_BASE, GOV_BASE, GOV_TIMEOUT, ensure_dirs
 from .http import FetchError, HttpClient, MahkemelerClient
 from .sources import (
@@ -147,7 +147,12 @@ def _content_for(doc: dict[str, Any]) -> str:
     if not url:
         return ""
     cached = _read_text_cache(url)
+    inline = (doc.get("extra") or {}).get("inline_text") or ""
     if cached and cached.get("text"):
+        if inline and _article_count(inline, doc) > _article_count(cached["text"], doc):
+            # the government PDF splits worse than mahkemeler.net's inline text
+            # (Fasıl 138: 15 articles against 23); keep the inline text
+            return inline
         doc.setdefault("extra", {})["extraction"] = {
             "status": cached.get("status"),
             "method": cached.get("method"),
@@ -155,7 +160,14 @@ def _content_for(doc: dict[str, Any]) -> str:
             "extractor": cached.get("extractor") or 1,
         }
         return cached["text"]
-    return ""
+    return inline
+
+
+def _article_count(text: str, doc: dict[str, Any]) -> int:
+    doc_type = doc.get("type") or "yasa"
+    if doc_type == "karar":
+        return 0
+    return len({c.ref.split(" (")[0] for c in chunk_document(clean_text(text), doc_type) if c.kind == "article"})
 
 
 def _ocr_content(doc: dict[str, Any], ocr_texts: dict[str, dict[str, Any]]) -> str:
