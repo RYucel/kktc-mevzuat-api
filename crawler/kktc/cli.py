@@ -15,7 +15,7 @@ from typing import Any
 from .build import build_database, export_d1, load_d1_state, read_stats
 from . import ocr
 from .history import copy_history_into, record_versions
-from .textproc import parse_consolidation
+from .textproc import chunk_document, clean_text, parse_consolidation
 from .config import DATA_DIR, DB_PATH, DIST_DIR, HISTORY_PATH, MAHKEMELER_BASE, GOV_BASE, GOV_TIMEOUT, ensure_dirs
 from .http import FetchError, HttpClient, MahkemelerClient
 from .sources import (
@@ -143,11 +143,19 @@ def _content_for(doc: dict[str, Any]) -> str:
     content = doc.get("content") or ""
     if content:
         return content
+    # taken out of extra, which is stored as extra_json in the database and D1
+    inline = (doc.get("extra") or {}).pop("inline_text", "") or ""
     url = doc.get("pdf_url") or doc.get("source_url") or ""
     if not url:
-        return ""
+        return inline
     cached = _read_text_cache(url)
     if cached and cached.get("text"):
+        # mevzuat.gov.ct.tr keeps the current consolidated text; mahkemeler.net's
+        # inline copy may predate the last amendments. The PDF wins even where it
+        # splits into fewer articles (Fasıl 138): that is a splitter fault to fix,
+        # not a reason to serve an older text.
+        if inline:
+            doc.setdefault("extra", {})["inline_articles"] = _article_count(inline, doc)
         doc.setdefault("extra", {})["extraction"] = {
             "status": cached.get("status"),
             "method": cached.get("method"),
@@ -155,7 +163,14 @@ def _content_for(doc: dict[str, Any]) -> str:
             "extractor": cached.get("extractor") or 1,
         }
         return cached["text"]
-    return ""
+    return inline
+
+
+def _article_count(text: str, doc: dict[str, Any]) -> int:
+    doc_type = doc.get("type") or "yasa"
+    if doc_type == "karar":
+        return 0
+    return len({c.ref.split(" (")[0] for c in chunk_document(clean_text(text), doc_type) if c.kind == "article"})
 
 
 def _ocr_content(doc: dict[str, Any], ocr_texts: dict[str, dict[str, Any]]) -> str:
