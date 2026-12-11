@@ -143,11 +143,12 @@ def _content_for(doc: dict[str, Any]) -> str:
     content = doc.get("content") or ""
     if content:
         return content
+    # taken out of extra, which is stored as extra_json in the database and D1
+    inline = (doc.get("extra") or {}).pop("inline_text", "") or ""
     url = doc.get("pdf_url") or doc.get("source_url") or ""
     if not url:
-        return ""
+        return inline
     cached = _read_text_cache(url)
-    inline = (doc.get("extra") or {}).get("inline_text") or ""
     if cached and cached.get("text"):
         # mevzuat.gov.ct.tr keeps the current consolidated text; mahkemeler.net's
         # inline copy may predate the last amendments. The PDF wins even where it

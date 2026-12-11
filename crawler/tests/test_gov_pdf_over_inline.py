@@ -32,4 +32,6 @@ def test_build_prefers_the_government_pdf(monkeypatch):
     monkeypatch.setattr(cli, "_read_text_cache", lambda url: {"text": INLINE[:60], "status": "full", "method": "pypdf", "extractor": 3})
     assert cli._content_for(dict(doc, extra=dict(doc["extra"]))) == INLINE[:60]
     monkeypatch.setattr(cli, "_read_text_cache", lambda url: None)
-    assert cli._content_for(dict(doc, extra=dict(doc["extra"]))) == INLINE
+    d = dict(doc, extra=dict(doc["extra"]))
+    assert cli._content_for(d) == INLINE
+    assert "inline_text" not in d["extra"]  # not carried into extra_json
