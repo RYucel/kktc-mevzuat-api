@@ -22,8 +22,9 @@ def test_gelir_vergisi_articles_are_split_despite_margin_notes() -> None:
     articles = _articles(GELIR_VERGISI)
     missing = [n for n in range(1, 67) if f"Madde {n}" not in articles]
     # Madde 14 sits behind a court-annulment note ("A.M. 4,5,6,7/2010 sayılı
-    # kararla iptal edilmiştir. 14. (1) ..."); everything else must be found.
-    assert missing == [14]
+    # kararla iptal edilmiştir. 14. (1) ..."); the gap fill finds it too.
+    assert missing == []
+    assert articles["Madde 14"].startswith("14. (1)")
     assert articles["Madde 1"].startswith("Kısa İsim 1. Bu Yasa, Gelir Vergisi Yasası")
     # Not the "Geçici Madde 2." line left over from the index.
     assert articles["Madde 2"].startswith("Verginin konusu\n2. (1)")
