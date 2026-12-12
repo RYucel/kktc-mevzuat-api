@@ -47,3 +47,12 @@ test("a gun or animal licence is not a building permit", () => {
   assert.ok(!ids("damızlık aygır ruhsatı ne zamana kadar geçerli").includes("imar"));
   assert.ok(ids("inşaat ruhsatı almadan ev yapılabilir mi").includes("imar"));
 });
+
+test("vocabulary gaps found in the eval (8 Dec 2026)", async () => {
+  const { detectConcepts, LEGAL_CONCEPTS } = await import("../.test-build/legal-concepts.js");
+  const ids = (q) => detectConcepts(q).map((c) => c.id);
+  assert.ok(ids("Dış ticaret kurallarını çiğneyen biri aynı suç için iki kez cezalandırılabilir mi?").includes("ayni-suc-iki-ceza"));
+  assert.ok(ids("İzinsiz reklam mesajı gönderilmesine karşı ne yapabilirim?").includes("kisisel-veri"));
+  assert.ok(LEGAL_CONCEPTS.find((c) => c.id === "kisisel-veri").expand.includes("doğrudan pazarlama"));
+  assert.ok(!ids("İki kez evlenmek suç mu?").includes("ayni-suc-iki-ceza"));
+});
