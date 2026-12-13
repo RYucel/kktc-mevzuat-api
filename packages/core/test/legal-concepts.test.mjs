@@ -56,3 +56,17 @@ test("vocabulary gaps found in the eval (8 Dec 2026)", async () => {
   assert.ok(LEGAL_CONCEPTS.find((c) => c.id === "kisisel-veri").expand.includes("doğrudan pazarlama"));
   assert.ok(!ids("İki kez evlenmek suç mu?").includes("ayni-suc-iki-ceza"));
 });
+
+test("buying online or by phone is a consumer question", () => {
+  for (const q of [
+    "İnternetten veya telefonla yaptığım alışverişten vazgeçebilir miyim?",
+    "İnternetten aldığım ürünü iade edebilir miyim?",
+    "Online alışverişte cayma süresi kaç gün?",
+  ]) {
+    assert.equal(detectConcepts(q)[0]?.id, "tuketici", q);
+  }
+  // not every "alışveriş": a tax refund question stays a tax question
+  assert.ok(!detectConcepts("Maaşlı biri olarak yaptığım alışverişlerden yüzde kaç vergi iadesi alabilirim?").some((c) => c.id === "tuketici"));
+  // nor every "telefonla"
+  assert.ok(!detectConcepts("Bahis şirketleri telefonla bahis alabilir mi?").some((c) => c.id === "tuketici"));
+});
