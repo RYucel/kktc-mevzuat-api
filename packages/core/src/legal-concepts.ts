@@ -309,7 +309,14 @@ export const LEGAL_CONCEPTS: LegalConcept[] = [
   {
     id: "tuketici",
     label: "Tüketicinin korunması",
-    triggers: ["tuketici", "ayipli", "arizali", "cayma", "mesafeli", "taksitle", "kapima gelen", "tek tarafli", "garanti belgesi"],
+    // "İnternetten aldığım şeyden vazgeçebilir miyim?": the law says "mesafeli
+    // sözleşme" and "cayma" (40/2003 m.16). Phrases only: "alışveriş" alone also
+    // comes with tax refunds.
+    triggers: [
+      "tuketici", "ayipli", "arizali", "cayma", "mesafeli", "taksitle", "kapima gelen", "tek tarafli", "garanti belgesi",
+      "alisveristen vazgec", "alisverisimden vazgec", "alisverisi iptal", "internetten alisveris", "internetten aldi",
+      "internetten siparis", "telefonla alisveris", "online alisveris", "urunu iade",
+    ],
     expand: ["tüketici", "ayıplı mal", "cayma hakkı", "mesafeli sözleşme", "kapıdan satış", "taksitli satış", "haksız şart"],
     primary: ["yasa-40-2003"],
     weight: 2,
