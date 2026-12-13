@@ -16,10 +16,10 @@ from typing import Any, Iterable, Optional
 from .config import DB_PATH, DIST_DIR
 from .history import HISTORY_TABLES_SQL
 from .cards import display_title, statute_card
-from .parents import LawIndex, parent_law
+from .parents import LawIndex, parent_by_title, parent_law
 from .categories import assign as assign_categories, load_categories
 from .duplicates import find_duplicates
-from .amendments import later_amendments
+from .amendments import is_amendment, later_amendments
 from .terms import accepted, load_terms
 from .textproc import Chunk, chunk_document, clean_text, index_text, normalize_title
 
@@ -201,7 +201,7 @@ def build_database(docs: list[dict[str, Any]], db_path: Path = DB_PATH) -> dict[
     duplicates = find_duplicates(
         (d["_id"], d.get("type") or "yasa", clean_text(d.get("title") or ""), d.get("source") or "gov", clean_text(d.get("content") or ""))
         for d in docs
-        if (d.get("type") or "yasa") in CARD_TYPES and "degisiklik" not in normalize_title(clean_text(d.get("title") or ""))
+        if (d.get("type") or "yasa") in CARD_TYPES and not is_amendment(clean_text(d.get("title") or ""))
     )
     for dup, (kept, sim) in sorted(duplicates.items()):
         log.info("duplicate: %s -> %s (%.2f)", dup, kept, sim)
@@ -235,11 +235,11 @@ def build_database(docs: list[dict[str, Any]], db_path: Path = DB_PATH) -> dict[
         if doc["_id"] in later:
             extra["amended_after"] = later[doc["_id"]][:20]
         if doc.get("type") == "tuzuk" and content:
-            parent = parent_law(content[:4000], laws)
+            parent = parent_law(content[:4000], laws) or parent_by_title(title, laws)
             if parent:
                 extra["parent_law"] = parent
                 parents_found += 1
-            elif "degisiklik" not in normalize_title(title):
+            elif not is_amendment(title):
                 parents_missing += 1
         if (doc.get("type") or "yasa") in CARD_TYPES and status != "metadata":
             cats, origin = assign_categories(

@@ -1,4 +1,4 @@
-from kktc.parents import LawIndex, parent_law
+from kktc.parents import LawIndex, parent_by_title, parent_law
 
 LAWS = LawIndex(
     [
@@ -56,3 +56,44 @@ def test_a_suffix_in_the_law_name_does_not_send_the_regulation_elsewhere():
     # a two-word remnant is not matched by suffix: the number decides
     head = "LİSANSLI HARİTA KADASTRO MÜHENDİSLİK BÜROLARI VE ŞİRKETLERİ YASASI (58/2006) (Madde 4 (2))"
     assert parent_law(head, laws) == "yasa-58-2006"
+
+
+MORE = LawIndex(
+    [
+        ("yasa-46-1988", "Enformasyon Dairesi (Kuruluş, Görev Ve Çalışma Esasları) Yasası"),
+        ("yasa-fasil-274", "Evlât Edinme Yasası"),
+        ("yasa-fasil-261", "FASIL 261 GIDA MADDELERİ VE İLAÇLARIN SATIŞI"),
+        ("yasa-63-2006", "63/2006 SAYILI YABANCILARIN ÇALIŞMA İZİNLERİ YASASI"),
+        ("yasa-21-2010", "Su Yasası (Değ) Yasası"),
+    ]
+)
+
+
+def test_letters_read_as_cp1252():
+    # tuzuk-552-2006: "YASASý (46/1988, 58/1991 Sayýlý Yasalar)", the first number is the law
+    head = "Sayý 552 ENFORMASYON DAIRESI (KURULUÞ, GÖREV VE ÇALIÞMA ESASLARI) YASASý (46/1988, 58/1991 Sayýlý Yasalar) (Madde 5)"
+    assert parent_law(head, MORE) == "yasa-46-1988"
+
+
+def test_chapter_before_the_law_name():
+    # tuzuk-707-1954: "Fasıl 274 Evlât Edinme Yasası ve A.B. hakkında"
+    assert parent_law("Mahkemesinde. No. Fasıl 274 Evlât Edinme Yasası ve A.B. (1) hakkında.", MORE) == "yasa-fasil-274"
+    # the name must agree with the chapter's title
+    assert parent_law("Fasıl 274 Avukatlar Yasası uyarınca", MORE) is None
+
+
+def test_ocr_fasil():
+    # tuzuk-503-2006: "Besin ve İlaç Sabş Yasası (Fasıı 261)"
+    assert parent_law("Sayı: 503 Besin ve İlaç Sabş Yasası (Fasıı 261) Madde 16 Albnda Tüzük", MORE) == "yasa-fasil-261"
+
+
+def test_parent_by_title():
+    assert parent_by_title("YABANCILARIN ÇALIŞMA İZİNLERİ TÜZÜĞÜ", MORE) == "yasa-63-2006"
+    # an amending regulation is made under the same law
+    assert parent_by_title("Yabancıların Çalışma İzinleri (Değişiklik) Tüzüğü", MORE) == "yasa-63-2006"
+    assert parent_by_title("Evlat Edinme Tüzüğü", MORE) == "yasa-fasil-274"
+    assert parent_by_title("Basın Kartı Tüzüğü", MORE) is None
+
+
+def test_abbreviated_amendment_law_is_never_a_parent():
+    assert MORE.by_name("Su Yasası") is None

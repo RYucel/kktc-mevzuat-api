@@ -17,3 +17,18 @@ def test_only_amendments_after_the_text():
     new = {"title": "Burs (Değişiklik No.2) Tüzüğü", "content": "Esas Tüzüğün 5'inci maddesi değiştirilir"}
     out = later_amendments([("tuzuk-burs", base, "2023-11-10"), ("tuzuk-1", old, "2024-02-29"), ("tuzuk-2", new, "2025-08-23")])
     assert out == {"tuzuk-burs": [{"id": "tuzuk-2", "date": "2025-08-23", "articles": ["5"]}]}
+
+
+def test_abbreviated_amendment():
+    from kktc.amendments import is_amendment
+
+    # tuzuk-218-2021, tuzuk-351-2021, tuzuk-509-2024
+    assert is_amendment("Ortaokullar ile Ortaöğretim Kurumları Kayıt-Kabul Devam-Devamsızlık (Değ) Tüzüğü")
+    assert is_amendment("Diplomatik Pasaport (Değ)Tüzüğü")
+    assert is_amendment("Yerel İşgücü İstihdamının Desteklenmesi (Değ No.7) Tüzüğü")
+    assert not is_amendment("Değerli Madenler Tüzüğü")
+    assert not is_amendment("Katma Değer Vergisi Tüzüğü")
+    assert amendment_key("Diplomatik Pasaport (Değ)Tüzüğü") == amendment_key("DİPLOMATİK PASAPORT TÜZÜĞÜ")
+    assert amendment_key("Yerel İşgücü İstihdamının Desteklenmesi (Değ No.7) Tüzüğü") == amendment_key(
+        "Yerel İşgücü İstihdamının Desteklenmesi Tüzüğü"
+    )

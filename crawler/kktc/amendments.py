@@ -25,6 +25,7 @@ def amendment_key(title: str) -> str:
     """'Burs (Değişiklik No.2) Tüzüğü' and 'Burs Tüzüğü' -> 'burs tuzugu'."""
     text = fold_tr(title or "")
     text = re.sub(r"\([^)]*degisiklik[^)]*\)", " ", text)
+    text = _DEG_ABBREV.sub(" ", text)
     text = re.sub(r"\bdegisiklik\b", " ", text)
     text = re.sub(r"\bno\s*[:.]?\s*\d+\b", " ", text)
     text = re.sub(r"\b(19|20)\d{2}\b", " ", text)
@@ -32,8 +33,14 @@ def amendment_key(title: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+# "(Değ)", "(Değ.)", "(Değ. No:2)": some amending regulations abbreviate
+# "(Değişiklik)" (tuzuk-218-2021, tuzuk-351-2021; lean-kktc-law check).
+_DEG_ABBREV = re.compile(r"\(\s*deg\b\.?\s*(?:no\s*[:.]?\s*\d+\s*)?\)")
+
+
 def is_amendment(title: str) -> bool:
-    return "degisiklik" in fold_tr(title or "")
+    folded = fold_tr(title or "")
+    return "degisiklik" in folded or bool(_DEG_ABBREV.search(folded))
 
 
 def amended_articles(text: str) -> list[str]:
