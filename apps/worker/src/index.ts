@@ -92,6 +92,12 @@ const DEFAULT_CLEF_DAILY_NEURONS = 8000;
  * 12K neurons are about $0.13 at $0.011 per 1K neurons (the old 1500 calls).
  */
 const DEFAULT_CLEF_ADMIN_DAILY_NEURONS = 12000;
+/**
+ * One-off higher admin limits for measurement days (UTC dates). 16 Dec 2026:
+ * clef-flash and clef-2 side by side, ~27K neurons (Steve approved ~$0.30-0.40,
+ * 14 Dec). Expires by itself; remove the entry afterwards.
+ */
+const CLEF_ADMIN_DAY_NEURONS: Record<string, number> = { "2026-12-16": 30000 };
 /** The neuron counters keep hundredths of a neuron (D1 stores integers). */
 const CENTI = 100;
 /** /admin/decide calls per UTC day (eval-clef measurements; ~2.3K tokens each). */
@@ -557,7 +563,8 @@ export default {
     // Clef answer reranking (see packages/core/src/rerank.ts); RERANK=off disables it.
     const admin = bearerIsAdmin(request, env);
     const clefLimit = admin
-      ? Number(env.CLEF_ADMIN_DAILY_NEURONS ?? DEFAULT_CLEF_ADMIN_DAILY_NEURONS)
+      ? (CLEF_ADMIN_DAY_NEURONS[new Date().toISOString().slice(0, 10)] ??
+        Number(env.CLEF_ADMIN_DAILY_NEURONS ?? DEFAULT_CLEF_ADMIN_DAILY_NEURONS))
       : Number(env.CLEF_DAILY_NEURONS ?? DEFAULT_CLEF_DAILY_NEURONS);
     const meter: ClefMeter = { calls: 0, neurons: 0 };
     // New keys in hundredths of a neuron (the old "clef" and "clef-admin" counted calls).
