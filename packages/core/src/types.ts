@@ -328,7 +328,8 @@ export interface AnswerResponse {
       toc?: { document_id: string; articles: number; calls: number; refs: string[]; error?: string }[];
     };
     /** Only with debug=1: every candidate Clef saw, best first. */
-    debug_candidates?: { document_id: string; ref: string | null; probability: number }[];
+    /** shown: the text Clef saw for the candidate. */
+    debug_candidates?: { document_id: string; ref: string | null; probability: number; shown?: string }[];
     /** The first step chose among statutes (lawpick), not passages. */
     law_pick?: boolean;
     /** debug=1 with lawpick: the statutes and their probabilities. */
