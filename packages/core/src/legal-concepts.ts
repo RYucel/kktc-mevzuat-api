@@ -307,6 +307,30 @@ export const LEGAL_CONCEPTS: LegalConcept[] = [
     weight: 3,
   },
   {
+    id: "zilyet-sorumluluk",
+    label: "Evde / taşınmazda kazadan sorumluluk",
+    // "Evime çağırdığım tesisatçı düşerse ev sahibi olarak sorumlu muyum?",
+    // "... tazminat istemeyeceğine dair belge imzalatabilir miyim?": Fasıl 148
+    // m.51(2)(b) (taşınmaz zilyedinin oradaki kişilere ihmal görevi), m.57
+    // (katkısal ihmal; sözleşmeden doğan savunma), m.59 (isteyerek maruz kalma).
+    // Phrases only: "tesisatçı" or "usta" alone also come with licences.
+    triggers: [
+      "ev sahibi olarak sorumlu", "ev sahibi sorumlu", "evimde yaralan", "evimde kaza", "evimde dus",
+      "cagirdigim usta", "cagirdigim tesisatci", "cagirdigim isci", "evime gelen usta", "evime gelen tesisatci",
+      "tazminat istemeyecegine", "sorumluluk reddi", "sorumluluktan feragat", "sorumlulugu kabul etmedigime",
+    ],
+    expand: [
+      "taşınmaz malı zilyedinde bulunduran",
+      "ihmalde bulunmama görevi",
+      "ihmal",
+      "katkısal ihmal",
+      "isteyerek maruz",
+      "sözleşmeden kaynaklanan bir savunma",
+    ],
+    primary: ["yasa-fasil-148"],
+    weight: 2,
+  },
+  {
     id: "tuketici",
     label: "Tüketicinin korunması",
     // "İnternetten aldığım şeyden vazgeçebilir miyim?": the law says "mesafeli

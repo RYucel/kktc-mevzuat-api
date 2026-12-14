@@ -70,3 +70,15 @@ test("buying online or by phone is a consumer question", () => {
   // nor every "telefonla"
   assert.ok(!detectConcepts("Bahis şirketleri telefonla bahis alabilir mi?").some((c) => c.id === "tuketici"));
 });
+
+test("an accident at home is an occupier's liability question", () => {
+  for (const q of [
+    "Evime çağırdığım tesisatçı düşüp yaralanırsa ev sahibi olarak sorumlu muyum?",
+    "Evime tamir için çağırdığım tesisatçı düşüp yaralanırsa ev sahibi olarak sorumlu olur muyum?",
+    "Evime gelen ustaya, işte yaralanırsa benden tazminat istemeyeceğine dair bir belge imzalatırsam bu geçerli olur mu?",
+  ]) {
+    assert.equal(detectConcepts(q)[0]?.id, "zilyet-sorumluluk", q);
+  }
+  // a plumber's licence is not
+  assert.ok(!detectConcepts("Tesisatçı ruhsatı nasıl alınır?").some((c) => c.id === "zilyet-sorumluluk"));
+});
