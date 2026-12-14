@@ -48,3 +48,14 @@ test("number words also match digits, ambiguous ones stay words", async () => {
   assert.equal(buildMatch("iki kez", "any"), '(iki OR "2") OR kez*');
   assert.equal(buildMatch("bir on yüz bin", "all"), "bir* AND on AND yuz* AND bin*");
 });
+
+test("passageWindows: the opening plus later windows of a long article", async () => {
+  const { passageWindows } = await import("../.test-build/text.js");
+  const text = "İhmal 51. (1) İhmal - " + "ve ".repeat(300) + "Bir taşınmaz malı zilyedinde bulunduran kişi, içinde bulunan tüm kişilere karşı böyle bir görevi vardır. " + "ile ".repeat(150);
+  const windows = passageWindows(text);
+  assert.ok(windows.length > 2);
+  assert.ok(windows.every((w) => w.length <= 420));
+  assert.ok(windows.slice(1).every((w) => w.startsWith("İhmal 51.")));
+  assert.ok(windows.some((w) => w.includes("tüm kişilere")));
+  assert.deepEqual(passageWindows("Kısa bir madde."), ["Kısa bir madde."]);
+});

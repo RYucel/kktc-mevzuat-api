@@ -437,6 +437,25 @@ class VectorizeSemantic implements SemanticIndex, VectorWriter {
     }).filter((hit) => hit.doc_id);
   }
 
+  async similarity(question: string, texts: string[]): Promise<number[]> {
+    const input = queryText(question.slice(0, 1000));
+    let full = this.shared.get(input);
+    if (!full) {
+      full = embedFull(this.ai, [input]).then(([v]) => v);
+      this.shared.set(input, full);
+      full.catch(() => this.shared.delete(input));
+    }
+    const q = truncateEmbedding(await full, this.dims);
+    const out: number[] = [];
+    // Documents are embedded without the instruction, as in the index.
+    for (let i = 0; i < texts.length; i += 50) {
+      for (const v of await embed(this.ai, texts.slice(i, i + 50), this.dims)) {
+        out.push(v.reduce((sum, x, k) => sum + x * (q[k] ?? 0), 0));
+      }
+    }
+    return out;
+  }
+
   async upsert(units: VectorUnit[]): Promise<number> {
     const vectors = await embed(this.ai, units.map((unit) => unit.text), this.dims);
     await this.index.upsert(

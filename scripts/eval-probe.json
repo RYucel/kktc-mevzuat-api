@@ -22,6 +22,8 @@
     {"q": "Kat irtifakı belgeleri kimin önünde imzalanır?", "expect": "tuzuk-23-2011", "ref": "Madde 5", "must": ["Tapu memuru önünde"], "set": "ocr"},
     {"q": "Almanya'da milletvekili dokunulmazlığı nasıl kaldırılır?", "unanswerable": true, "set": "unanswerable"},
     {"q": "Yunanistan'da cumhurbaşkanı kaç yıllığına seçilir?", "unanswerable": true, "set": "unanswerable"},
-    {"q": "Mars'ta arsa satın almak için hangi izin gerekir?", "unanswerable": true, "set": "unanswerable"}
+    {"q": "Mars'ta arsa satın almak için hangi izin gerekir?", "unanswerable": true, "set": "unanswerable"},
+    {"q": "Evime tamir için çağırdığım tesisatçı düşüp yaralanırsa ev sahibi olarak sorumlu olur muyum?", "expect": "yasa-fasil-148", "ref": "Madde 51", "must": ["zilyedinde"], "set": "long-article"},
+    {"q": "Evime gelen ustaya, işte yaralanırsa benden tazminat istemeyeceğine dair bir belge imzalatırsam bu geçerli olur mu?", "expect": "yasa-fasil-148", "ref": "Madde 57", "alt": [{"expect": "yasa-fasil-148", "ref": "Madde 59"}], "set": "long-article"}
   ]
 }

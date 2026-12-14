@@ -29,6 +29,8 @@ export interface SemanticHit {
 export interface SemanticIndex {
   /** adapt: apply the trained query adapter (Worker, when weights are deployed). */
   query(text: string, options: { topK: number; type?: string; adapt?: number }): Promise<SemanticHit[]>;
+  /** Cosine similarity of the question (query side) to each text (document side). */
+  similarity?(question: string, texts: string[]): Promise<number[]>;
 }
 
 export interface VectorUnit {

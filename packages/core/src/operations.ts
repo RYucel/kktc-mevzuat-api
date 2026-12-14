@@ -27,7 +27,7 @@ import { reciprocalRankFusion, type SemanticHit, wantsSemantic } from "./semanti
 import {
   baseArticleRef,
   buildMatch,
-  clefPassage,
+  clefPassage, passageWindows,
   foldTr,
   makeHighlights,
   makeSnippet,
@@ -967,11 +967,12 @@ export async function answerQuestion(
   } else if (reranker && candidates.length > 1) {
     candidates = candidates.slice(0, stageOne);
     try {
+      const texts = await clefTexts(candidates, params, store);
       const result = await reranker.rerank(
         params.q,
-        candidates.map((c) => ({
+        candidates.map((c, i) => ({
           label: `${c.result.citation ?? c.result.title}${c.ref ? `, ${c.ref}` : ""}`,
-          text: params.window === false ? c.text : clefPassage(c.text, params.q),
+          text: texts[i],
         })),
       );
       const order = candidates
@@ -1330,11 +1331,12 @@ async function focusStatutes(
   info.candidates = unique.length;
   if (unique.length < 2) return { info };
   try {
+    const texts = await clefTexts(unique, params, store);
     const answer = await reranker.rerank(
       params.q,
-      unique.map((c) => ({
+      unique.map((c, i) => ({
         label: `${c.result.citation ?? c.result.title}${c.ref ? `, ${c.ref}` : ""}`,
-        text: params.window === false ? c.text : clefPassage(c.text, params.q),
+        text: texts[i],
       })),
     );
     const order = unique
@@ -2181,4 +2183,34 @@ export async function retrieveDebug(
     out.law_articles = r ? refsOf(r) : [];
   }
   return out;
+}
+
+
+/**
+ * What Clef sees of each passage: the window sharing the question's words
+ * (clefPassage), or with window=semantic the window closest in meaning. One
+ * embedding call for all windows; on any failure, the word window.
+ */
+async function clefTexts(passages: { text: string }[], params: SearchParams, store: Store): Promise<string[]> {
+  if (params.window === false) return passages.map((p) => p.text);
+  const lexical = passages.map((p) => clefPassage(p.text, params.q));
+  const similarity = store.semantic?.similarity?.bind(store.semantic);
+  if (!params.window_semantic || !similarity) return lexical;
+  const windows = passages.map((p) => passageWindows(p.text));
+  const flat = windows.flatMap((w) => (w.length > 1 ? w : []));
+  if (!flat.length) return lexical;
+  try {
+    const scores = await similarity(params.q, flat);
+    let k = 0;
+    return windows.map((w, i) => {
+      if (w.length <= 1) return lexical[i];
+      let best = 0;
+      for (let j = 0; j < w.length; j++) if ((scores[k + j] ?? -1) > (scores[k + best] ?? -1)) best = j;
+      k += w.length;
+      return w[best];
+    });
+  } catch (error) {
+    console.warn("semantic window failed:", error instanceof Error ? error.message : error);
+    return lexical;
+  }
 }

@@ -89,6 +89,11 @@ export interface SearchParams {
   /** /v1/answer: show Clef the part of each article that matches the question (default true). */
   window?: boolean;
   /**
+   * /v1/answer (window=semantic): choose that part by embedding similarity to
+   * the question instead of shared words (needs semantic.similarity).
+   */
+  window_semantic?: boolean;
+  /**
    * /v1/answer: prefer laws over regulations unless the question asks for a
    * regulation (default true). Search also uses it to rank tüzük lower.
    */
