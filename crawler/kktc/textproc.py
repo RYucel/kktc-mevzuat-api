@@ -638,6 +638,11 @@ def _article_candidates(text: str) -> list[dict]:
         # them as main articles derails the sequence (and the TOC detection).
         if _TRANSITIONAL_RE.match(text, pos) or _TRANSITIONAL_RE.match(title):
             return
+        # A reference, not a heading: "Ancak Tüzüğün 12. maddesindeki istisnalar"
+        # (tuzuk-kamu-gorevlileri-performans-degerlendirme-tuzugu took 12 here
+        # and lost 8-11).
+        if title and _REFERENCE_AFTER_RE.match(text, _number_end(text, pos, num, suf, title)):
+            return
         current = found.get(pos)
         if current is None or priority < current["priority"]:
             found[pos] = {"pos": pos, "num": num, "suf": suf, "title": title, "priority": priority}
@@ -1016,7 +1021,21 @@ def _relaxed_gap_article(text: str, cur: dict, want: int, stop: int) -> Optional
 # ("41/2016 25 B. Onur Kurulu ..."). A number cited as "bu Yasanın 25'inci"
 # is a reference, not a start. Nothing is skipped: the first miss stops.
 MAX_GAP = 5
+MAX_LETTER_SKIP = 2
 SUFFIX_ORDER = "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ"
+_REFERENCE_AFTER_RE = re.compile(r"[ \t]*(?:[Mm]adde|MADDE|[Ff][ıi]kra|[Bb]endi)")
+
+
+def _number_end(text: str, pos: int, num: int, suf: str, title: str) -> int:
+    """Offset just after "N." / "N A." that follows the heading of a candidate
+    at pos (the heading may itself hold the number: "Esas Tüzüğün
+    2.maddesinin değiştirilmesi | 2. Esas Tüzük ...", tuzuk-368-2011)."""
+    at = text.find(title, pos, pos + 300)
+    start = at + len(title) if at >= 0 else pos
+    m = re.compile(rf"(?<!\d){num}[ \t]?{suf}[ \t]*\.").search(text, start, start + 120)
+    return m.end() if m else pos
+
+
 _GENITIVE_BEFORE_RE = re.compile(r"(?:Yasa|Tüzü|Kanun|Yönetmeli|Tebli|Anayasa)\w*[ \t]*\n?[ \t]*$")
 
 
@@ -1026,7 +1045,12 @@ def _embedded(num: int, letter: str = "") -> re.Pattern:
         tail = rf"[ \t]?{letter}[ \t]*\.(?!\d)(?![ \t]*[A-ZÇĞİÖŞÜ]\.)(?![ \t]*[Mm]adde)"
     else:
         tail = r"[ \t]*\.(?!\d)"
-    return re.compile(rf"(?<![\d/.,])\b{num}{tail}\s*(?=\(1\)|\(A\)|[A-ZÇĞİÖŞÜ])")
+    # after the number: "(1)", a capital, a margin note "[14/2014]" before them
+    # (yasa-50-2000 m.4), or a reference opening the body ("153. 149. maddenin",
+    # yasa-16-1976)
+    return re.compile(
+        rf"(?<![\d/.,])\b{num}{tail}\s*(?=(?:\[[\d/ ,]+\]\s*)?(?:\(1\)|\(A\)|[A-ZÇĞİÖŞÜ])|\d{{1,3}}[ \t]*\.?[ \t]*['’]?[a-zçğıöşü]*[ \t]+madde)"
+    )
 
 
 _MADDE_BEFORE_RE = re.compile(r"(?:[Mm]adde|MADDE|Geçici|GEÇİCİ)[ \t]*$")
@@ -1058,41 +1082,44 @@ def _recover_gaps(text: str, selected: list[dict], end: Optional[int]) -> list[d
         for num in range(art["num"] + 1, nxt["num"]):
             m = _find_embedded(_embedded(num), text, cur["pos"] + 40, nxt["pos"], num)
             if not m:
-                break
+                continue  # repealed or not found: look for the next number
             start = _line_heading_start(text, m.start(), cur["pos"])
             if start - cur["pos"] < 40:
-                break  # would leave the previous article without a body
+                continue  # would leave the previous article without a body
             cur = {"pos": start, "num": num, "suf": "", "title": "", "priority": 3}
             out.append(cur)
     return out
 
 
 def _recover_suffixes(text: str, selected: list[dict], end: Optional[int]) -> list[dict]:
-    have = {(c["num"], c["suf"]) for c in selected}
+    """Lettered articles the selection skipped: after N (or NA ...), the next
+    letters up to the next selected article. A letter may be missing (repealed
+    25A before 25B, yasa-13-1976), so up to MAX_LETTER_SKIP letters are tried
+    past a miss."""
     out: list[dict] = []
     limit = end if end is not None else len(text)
     for idx, art in enumerate(selected):
         out.append(art)
         nxt = selected[idx + 1] if idx + 1 < len(selected) else None
-        if nxt is not None and nxt["num"] == art["num"]:
-            continue  # not the last of N, NA, NB ...
         stop = nxt["pos"] if nxt else limit
+        first = SUFFIX_ORDER.find(art["suf"][:1].upper()) + 1 if art["suf"] else 0
+        # between NA and ND only B and C; after the last of N, any later letter
+        last = SUFFIX_ORDER.find(nxt["suf"][:1].upper()) if nxt is not None and nxt["num"] == art["num"] and nxt["suf"] else len(SUFFIX_ORDER)
+        if nxt is not None and nxt["num"] == art["num"] and not nxt["suf"]:
+            continue
         cur = art
-        while True:
-            letters = [SUFFIX_ORDER.find(s[:1].upper()) for n, s in have if n == art["num"] and s]
-            pos = max(letters, default=-1) + 1
-            if pos >= len(SUFFIX_ORDER):
-                break
-            letter = SUFFIX_ORDER[pos]
+        misses = 0
+        for letter in SUFFIX_ORDER[first:last]:
             m = _find_embedded(_embedded(art["num"], letter), text, cur["pos"] + 40, stop, -99)
-            if not m:
-                break
-            start = _line_heading_start(text, m.start(), cur["pos"])
-            if start - cur["pos"] < 40:
-                break
+            start = _line_heading_start(text, m.start(), cur["pos"]) if m else -1
+            if not m or start - cur["pos"] < 40:
+                misses += 1
+                if misses > MAX_LETTER_SKIP:
+                    break
+                continue
+            misses = 0
             cur = {"pos": start, "num": art["num"], "suf": letter, "title": "", "priority": 3}
             out.append(cur)
-            have.add((art["num"], letter))
     return out
 
 
