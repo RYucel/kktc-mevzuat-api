@@ -30,6 +30,7 @@ import { SEMANTIC_DIMS, SEMANTIC_MODEL, type VectorUnit, type VectorWriter } fro
 export const DECISION_MODELS = {
   clef: "@cf/cloudflare/clef",
   "clef-flash": "@cf/cloudflare/clef-flash",
+  "clef-2": "@cf/cloudflare/clef-2",
 } as const;
 export type DecisionModel = keyof typeof DECISION_MODELS;
 

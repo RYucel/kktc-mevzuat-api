@@ -180,13 +180,23 @@ export function rerankInput(question: string, candidates: RerankCandidate[], opt
 
 /** Clef-flash price on Workers AI: neurons per million tokens. */
 export const CLEF_NEURONS_PER_MTOK = 3455;
+/**
+ * Decision models an admin request may choose (?clef=), with their input
+ * price in neurons per million tokens: clef-2 is $0.24 per million input
+ * tokens (Workers AI model page, 14 Dec 2026) = 21,818 neurons at $0.011 per
+ * 1K neurons, about 6.3 times clef-flash.
+ */
+export const CLEF_MODEL_NEURONS_PER_MTOK: Record<string, number> = {
+  "clef-flash": CLEF_NEURONS_PER_MTOK,
+  "clef-2": 21818,
+};
 /** Tokens of the choice answer (one choice and its probabilities). */
 const ANSWER_TOKENS = 40;
 
 /** Estimated neurons of one Clef call: request characters / 3 as tokens, plus the answer. */
-export function clefNeurons(input: Record<string, unknown>): number {
+export function clefNeurons(input: Record<string, unknown>, model = RERANK_MODEL): number {
   const tokens = JSON.stringify(input).length / 3 + ANSWER_TOKENS;
-  return (tokens * CLEF_NEURONS_PER_MTOK) / 1_000_000;
+  return (tokens * (CLEF_MODEL_NEURONS_PER_MTOK[model] ?? CLEF_NEURONS_PER_MTOK)) / 1_000_000;
 }
 
 /** Workers AI shape: { answers: { pick: { type: "choice", choice, probabilities: { c1: 0.1, ..., none } } } }. */

@@ -1,5 +1,7 @@
 import {
   clefNeurons,
+  CLEF_MODEL_NEURONS_PER_MTOK,
+  RERANK_MODEL,
   askInput,
   clefReranker,
   createApp,
@@ -130,9 +132,16 @@ interface ClefMeter {
  * Clef calls are charged before they run, from the request size (see
  * clefNeurons: characters / 3 as tokens, plus the short choice answer).
  */
-function limitedReranker(inner: Reranker, db: D1Database, neuronLimit: number, key: string, meter: ClefMeter): Reranker {
+function limitedReranker(
+  inner: Reranker,
+  db: D1Database,
+  neuronLimit: number,
+  key: string,
+  meter: ClefMeter,
+  model: string = RERANK_MODEL,
+): Reranker {
   const charge = async (input: Record<string, unknown>): Promise<number> => {
-    const neurons = clefNeurons(input);
+    const neurons = clefNeurons(input, model);
     let allowed: boolean;
     try {
       allowed = await takeDaily(db, key, Math.round(neuronLimit * CENTI), Math.max(1, Math.ceil(neurons * CENTI)));
@@ -552,9 +561,13 @@ export default {
       : Number(env.CLEF_DAILY_NEURONS ?? DEFAULT_CLEF_DAILY_NEURONS);
     const meter: ClefMeter = { calls: 0, neurons: 0 };
     // New keys in hundredths of a neuron (the old "clef" and "clef-admin" counted calls).
+    // Admin measurements may try another decision model (?clef=clef-2); it is
+    // charged at its own price against the same daily limit.
+    const asked = new URL(request.url).searchParams.get("clef") ?? "";
+    const clefModel = admin && asked in CLEF_MODEL_NEURONS_PER_MTOK ? asked : RERANK_MODEL;
     const rerank =
       decide && env.RERANK !== "off" && clefLimit > 0
-        ? limitedReranker(clefReranker(decide), env.DB, clefLimit, admin ? "clef-admin-cn" : "clef-cn", meter)
+        ? limitedReranker(clefReranker(decide, clefModel), env.DB, clefLimit, admin ? "clef-admin-cn" : "clef-cn", meter, clefModel)
         : undefined;
     const rewriteLimit = admin
       ? Number(env.REWRITE_ADMIN_DAILY_LIMIT ?? DEFAULT_REWRITE_ADMIN_DAILY_LIMIT)
