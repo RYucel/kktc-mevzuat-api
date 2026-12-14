@@ -691,3 +691,33 @@ def test_recovered_number_before_a_margin_note_or_a_reference() -> None:
     text += "Başlık\n6. " + _body(6) * 2 + "Başlık\n7. " + _body(7)
     refs = [c.ref for c in chunk_document(text, "yasa") if c.kind == "article"]
     assert refs == [f"Madde {n}" for n in range(1, 8)]
+
+
+def test_short_index_is_not_the_split() -> None:
+    # Fasıl 141 / 175A / 257: "Maddelerin Dizini: 1. Kısa İsim 2. Tefsir ..." on top
+    index = "MADDELERİN DİZİNİ\n1. Kısa isim\n2. Tefsir\n3. Mermer kullanımına kısıtlamalar\n4. Defterler\n5. Cezalar\n\n"
+    body = (
+        "Kısa İsim 1. Bu Yasa, Mermer Yasası olarak isimlendirilir.\n\n"
+        "Tefsir 2. Bu Yasada metin başka türlü gerektirmedikçe Müdür, Eski Eserler Dairesi Müdürünü anlatır.\n\n"
+        "Eşya İmalinde Mermer Kullanımına Kısıtlamalar. 3. (1)Kimse, önceden Müdürden ruhsat almadıkça mermer kullanamaz.\n\n"
+        "Defterler 4. İmalatçılar, Müdürün onayladığı biçimde defter tutar ve bunları denetime açık tutar.\n\n"
+        "Cezalar 5. Bu Yasaya aykırı davranan kişi suç işlemiş olur ve para cezasına çarptırılabilir.\n"
+    )
+    arts = {c.ref: c.text for c in chunk_document(index + body, "yasa") if c.kind == "article"}
+    assert list(arts) == [f"Madde {n}" for n in range(1, 6)]
+    assert "(1)Kimse" in arts["Madde 3"]
+
+
+def test_articles_numbered_with_a_dash() -> None:
+    # tuzuk-yari-bagimsiz-hayata-gecis-evleri-tuzugu: "Amaç 3- Bu Tüzüğün amacı ..."
+    text = "Kısa İsim 1. Bu Tüzük, Deneme Tüzüğü olarak isimlendirilir.\n\nTefsir 2. Bu Tüzükte Müdür, Daire Müdürünü anlatır.\n\n"
+    heads = {3: "Amaç", 4: "Kapsam", 5: "Başvuru", 6: "Uyulacak Şartlar", 7: "Kalma Süresi"}
+    text += "".join(f"{h} {n}- Bu maddenin kuralları uygulanır ve sonuçları yazılı olarak bildirilir ve kayda geçirilir.\n\n" for n, h in heads.items())
+    assert _refs(text) == [f"Madde {n}" for n in range(1, 8)]
+
+
+def test_article_after_the_last_one() -> None:
+    # Fasıl 257: "Koruma\nBölüm 153 5. Bu Yasanın içerdiği hiçbir kural ..."
+    text = "".join(f"Başlık\n{n}. " + _body(n) * 2 for n in range(1, 5))
+    text += "Koruma\nBölüm 153 5. Bu Yasanın içerdiği hiçbir kural, Ölüm Sorgu Yargıçları Yasasını etkilemez.\n"
+    assert [c.ref for c in chunk_document(text, "yasa") if c.kind == "article"] == [f"Madde {n}" for n in range(1, 6)]
