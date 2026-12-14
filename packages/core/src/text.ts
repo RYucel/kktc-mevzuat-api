@@ -462,3 +462,30 @@ export function clefPassage(text: string, query: string, chars = 420, headChars 
   if (end < clean.length) while (end > best.start && /[\p{L}\p{N}]/u.test(clean[end] ?? "")) end--;
   return `${clean.slice(0, headEnd).trim()} … ${clean.slice(best.start, end).trim()}`;
 }
+
+
+/**
+ * The passages clefPassage could show for a long text: its opening, and the
+ * opening (headChars) followed by each later window. For choosing among them
+ * by meaning when the question shares no words with the part that answers
+ * ("tesisatçı düşerse ev sahibi sorumlu mu" -> "taşınmaz malı zilyedinde
+ * bulunduran kişi ... tüm kişilere karşı" deep in Fasıl 148 m.51).
+ */
+export function passageWindows(text: string, chars = 420, headChars = 120, maxWindows = 12): string[] {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= chars) return [clean];
+  let headEnd = headChars;
+  while (headEnd > 0 && /[\p{L}\p{N}]/u.test(clean[headEnd] ?? "")) headEnd--;
+  const head = clean.slice(0, headEnd).trim();
+  const width = chars - headChars - 3;
+  const step = Math.max(80, Math.floor(width * 0.6));
+  const out = [clean.slice(0, chars)];
+  for (let start = headEnd; start < clean.length - 40 && out.length <= maxWindows; start += step) {
+    let from = start;
+    while (from > headEnd && /[\p{L}\p{N}]/u.test(clean[from - 1] ?? "")) from--;
+    let end = Math.min(clean.length, from + width);
+    if (end < clean.length) while (end > from && /[\p{L}\p{N}]/u.test(clean[end] ?? "")) end--;
+    out.push(`${head} … ${clean.slice(from, end).trim()}`);
+  }
+  return out;
+}
