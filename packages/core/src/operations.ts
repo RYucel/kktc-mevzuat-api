@@ -993,6 +993,7 @@ export async function answerQuestion(
                 document_id: o.c.result.id,
                 ref: o.c.ref,
                 probability: round3(o.p),
+                shown: texts[o.i],
               })),
             }
           : {}),
@@ -1069,7 +1070,7 @@ export async function answerQuestion(
         rerank.top_probability = round3(probabilities[0] ?? 0);
         if (params.debug) {
           rerank.debug_candidates = [
-            ...focus.passages.map((f) => ({ document_id: f.passage.result.id, ref: f.passage.ref, probability: round3(f.p) })),
+            ...focus.passages.map((f) => ({ document_id: f.passage.result.id, ref: f.passage.ref, probability: round3(f.p), shown: f.shown })),
             ...(rerank.debug_candidates ?? []),
           ];
         }
@@ -1269,7 +1270,7 @@ async function focusStatutes(
   targets: { law: SearchResult; count: number }[],
   seen: Passage[],
   semanticHits: { doc_id: string; ref: string | null }[],
-): Promise<{ info: NonNullable<NonNullable<AnswerResponse["rerank"]>["focus"]>; passages?: { passage: Passage; p: number }[] }> {
+): Promise<{ info: NonNullable<NonNullable<AnswerResponse["rerank"]>["focus"]>; passages?: { passage: Passage; p: number; shown?: string }[] }> {
   const info: NonNullable<NonNullable<AnswerResponse["rerank"]>["focus"]> = {
     document_id: targets[0].law.id,
     ...(targets.length > 1 ? { document_ids: targets.map((t) => t.law.id) } : {}),
@@ -1347,7 +1348,7 @@ async function focusStatutes(
     info.none_probability = round3(answer.none);
     // "None of these articles": keep the first step's choice.
     if (answer.none >= (order[0]?.p ?? 0)) return { info };
-    return { info, passages: order.map(({ passage, p }) => ({ passage, p })) };
+    return { info, passages: order.map(({ passage, p, i }) => ({ passage, p, shown: texts[i] })) };
   } catch (error) {
     info.error = error instanceof RerankLimitError ? "daily_limit" : "unavailable";
     return { info };
