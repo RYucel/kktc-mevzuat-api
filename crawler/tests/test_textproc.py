@@ -657,3 +657,37 @@ def test_numbers_that_are_not_articles() -> None:
         "Yürürlüğe Giriş 5. Bu Tüzük, Resmi Gazete'de yayımlandığı tarihten başlayarak yürürlüğe girer.\n"
     )
     assert _arts(text, "tuzuk") == ["Madde 1", "Madde 2", "Madde 5"]
+
+
+def _body(n: int) -> str:
+    return f"Bu maddenin kuralları uygulanır ve gerekli işlemler {n} gün içinde yapılır ve sonuç bildirilir.\n\n"
+
+
+def test_reference_is_not_a_heading() -> None:
+    # "Ancak Tüzüğün 12. maddesindeki istisnalar saklıdır." took article 12 and
+    # hid 8-11 (tuzuk-kamu-gorevlileri-performans-degerlendirme-tuzugu)
+    text = "".join(f"Başlık {n}\n\n{n}. (1) " + _body(n) for n in range(1, 4))
+    text += "Ancak Tüzüğün 12. maddesindeki istisnalar saklıdır.\n\n"
+    text += "".join(f"Başlık {n}\n\n{n}. (1) " + _body(n) for n in range(4, 13))
+    refs = [c.ref for c in chunk_document(text, "tuzuk") if c.kind == "article"]
+    assert refs == [f"Madde {n}" for n in range(1, 13)]
+
+
+def test_lettered_after_a_repealed_letter() -> None:
+    # yasa-13-1976: 25A repealed, "25 B." and "25 C." follow 25
+    text = "".join(f"Başlık\n{n}. " + _body(n) * 2 for n in range(1, 4))
+    text += "Disiplin Suç ve Cezaları\n3 B.\n\nOnur Kurulu, Birlik üyelerinin eylem ve davranışlarının niteliğine göre ceza verir.\n\n" + _body(1)
+    text += "Disiplin Soruşturması Açılması 3 C. (1) Disiplin soruşturmaları şikayet üzerine açılır.\n\n" + _body(2)
+    text += "Başlık\n4. " + _body(4) * 2 + "Başlık\n5. " + _body(5)
+    refs = [c.ref for c in chunk_document(text, "yasa") if c.kind == "article"]
+    assert refs == ["Madde 1", "Madde 2", "Madde 3", "Madde 3B", "Madde 3C", "Madde 4", "Madde 5"]
+
+
+def test_recovered_number_before_a_margin_note_or_a_reference() -> None:
+    # yasa-50-2000 "İzin Kurulunun Oluşumu\n4. [14/2014]\n(1)"; yasa-16-1976 "153. 149. maddenin"
+    text = "".join(f"Başlık\n{n}. " + _body(n) * 2 for n in range(1, 4))
+    text += "İzin Kurulunun Oluşumu 4. [14/2014]\n(1) Bakanlar Kurulu kurul oluşturur.\n\n" + _body(4)
+    text += "Yaş ve süreye göre özel uygulama 5. 149. maddenin (1)'nci fıkrasında belirtilen kişiler.\n\n" + _body(5)
+    text += "Başlık\n6. " + _body(6) * 2 + "Başlık\n7. " + _body(7)
+    refs = [c.ref for c in chunk_document(text, "yasa") if c.kind == "article"]
+    assert refs == [f"Madde {n}" for n in range(1, 8)]
