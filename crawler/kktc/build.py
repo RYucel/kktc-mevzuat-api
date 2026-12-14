@@ -194,7 +194,10 @@ def build_database(docs: list[dict[str, Any]], db_path: Path = DB_PATH) -> dict[
     document_rows = []
     chunk_rows = []
     # Regulations name the law they are made under (OPUS-GOREVLER-4 item 8).
-    laws = LawIndex((d["_id"], clean_text(d.get("title") or "")) for d in docs if (d.get("type") or "yasa") == "yasa")
+    laws = LawIndex(
+        ((d["_id"], clean_text(d.get("title") or "")) for d in docs if (d.get("type") or "yasa") == "yasa"),
+        extra_ids=[d["_id"] for d in docs if d.get("type") == "anayasa"],
+    )
     parents_found = parents_missing = 0
     # The same statute under two ids (OPUS-GOREVLER-5 item 2): the copy is kept
     # but marked, so answers and the vector index use only the kept one.
@@ -235,7 +238,7 @@ def build_database(docs: list[dict[str, Any]], db_path: Path = DB_PATH) -> dict[
         if doc["_id"] in later:
             extra["amended_after"] = later[doc["_id"]][:20]
         if doc.get("type") == "tuzuk" and content:
-            parent = parent_law(content[:4000], laws) or parent_by_title(title, laws)
+            parent = parent_law(content[:8000], laws) or parent_by_title(title, laws)
             if parent:
                 extra["parent_law"] = parent
                 parents_found += 1

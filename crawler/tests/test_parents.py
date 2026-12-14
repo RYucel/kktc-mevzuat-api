@@ -97,3 +97,47 @@ def test_parent_by_title():
 
 def test_abbreviated_amendment_law_is_never_a_parent():
     assert MORE.by_name("Su Yasası") is None
+
+
+CHAPTERS = LawIndex(
+    [
+        ("yasa-fasil-254", "Fasıl 254 ECZACILIK VE ZEHİRLER YASASI"),
+        ("yasa-fasil-154", "BÖLÜM 154 CEZA YASASI"),
+        ("yasa-33-1977", "33/1977 SAYILI AKARYAKIT (DEPOLAMA, NAKLİYE VE SATIŞ) YASASI"),
+        ("yasa-60-1990", "Yüksek İdare Mahkemesi (Kuruluş, Yetki ve Yargılama Usulü) Yasası"),
+    ],
+    extra_ids=["anayasa-kktc-anayasasi"],
+)
+
+
+def test_chapter_in_the_law_title():
+    # tuzuk-adli-eczacilik-tuzugu: the law's title starts with "Fasıl 254"
+    head = "ADLİ ECZACILIK TÜZÜĞÜ ... Birleştirilmiş Şekli] Fasıl 254 ECZACILIK VE ZEHİRLER YASASI (59/1962, 5/1970 ve 21/1976 Sayılı Yasalar) 9.Maddenin 1.Fıkrası Altında"
+    assert parent_law(head, CHAPTERS) == "yasa-fasil-254"
+    assert parent_by_title("Eczacılık ve Zehirler Tüzüğü", CHAPTERS) == "yasa-fasil-254"
+
+
+def test_made_under_the_anayasa():
+    # 1997 Yüksek İdare / Anayasa Mahkemesi tüzükleri
+    head = "1997 YÜKSEK İDARE MAHKEMESİ TÜZÜĞÜ [(...)] Yüksek Mahkeme Anayasa’nın 154’üncü maddesinin verdiği yetkiye dayanarak aşağıdaki Tüzüğü yapar. ... 60/1990 sayılı Yasa"
+    assert parent_law(head, CHAPTERS) == "anayasa-kktc-anayasasi"
+    head = "Yüksek Mahkeme, Kuzey Kıbrıs Türk Cumhuriyeti Anayasası’nın 154'üncü Maddesinin kendisine verdiği yetkiyi kullanarak"
+    assert parent_law(head, CHAPTERS) == "anayasa-kktc-anayasasi"
+    # not where the Anayasa id is not held
+    assert parent_law(head, LawIndex([])) is None
+
+
+def test_law_after_a_long_consolidation_note():
+    # 2001 Petrol Ürünleri: the note runs to 3,400 characters, in round brackets
+    note = "(26.10.2001 – R.G. 111 – EK III – A.E. 822 Sayılı Tüzüğün), " + "(1.1.2005 – R.G. 1 – EK III – A.E. 1), " * 60
+    head = (
+        "2001 PETROL ÜRÜNLERİ FİYATLANDIRMA ESASLARINI DÜZENLEYEN TÜZÜK " + note
+        + "Sayılı Tüzükler İle Birleştirilmiş Şekli) AKARYAKIT (DEPOLAMA, NAKLİYE VE SATIŞ) YASASI (33/1977, 56/1988 ve 45/1995 Sayılı Yasalar) Madde 9 Altında Tüzük"
+    )
+    assert parent_law(head, CHAPTERS) == "yasa-33-1977"
+
+
+def test_law_named_in_quoted_new_wording_is_not_the_parent():
+    # tuzuk-185-2026 amends a sentence that mentions the Ceza Yasası
+    head = 'Esas Tüzük, 6\'ncı maddesi değiştirilir: "(C) Dilekçe sahibi ... ve Ceza Yasasının cinsel nitelikli suçlar başlığı altında sayılan suçlar hariç'
+    assert parent_law(head, CHAPTERS) is None

@@ -34,6 +34,15 @@ _PROSE = re.compile(r"([A-ZÇĞİÖŞÜ][\wçğıöşüâîû()\- ,]{3,140}?\s+Y
 _FASIL_BEFORE = re.compile(r"Fas[ıiIİ][lıI]\s*(\d+)\s+([^()\d\n]{3,80}?Yasas[ıiIİ])", re.I)
 # Turkish letters read as cp1252 ("YASASý", "Sayýlý"; 2006 PDFs)
 _MOJIBAKE = str.maketrans({"ý": "ı", "þ": "ş", "ð": "ğ", "Ý": "İ", "Þ": "Ş", "Ð": "Ğ"})
+# "Yüksek Mahkeme Anayasa'nın 154'üncü maddesinin (kendisine) verdiği yetkiye dayanarak"
+_ANAYASA = re.compile(
+    r"Anayasa(?:s[ıi])?\s*['’]?\s*n[ıi]n\s+\d+\s*['’]?\s*\w*\s+[Mm]addesi\w*\s+(?:kendisine\s+)?verdi[ğg]i\s+yetki"
+)
+ANAYASA_ID = "anayasa-kktc-anayasasi"
+# The end of a consolidation note: "(26.10.2001 – R.G. 111 – ...) Sayılı Tüzükler İle Birleştirilmiş Şekli)"
+_CONSOLIDATED = re.compile(r"Birle[şs]tirilmi[şs]\s+[ŞS]ekli\W{0,3}", re.I)
+# Leading chapter in a law's title: "Fasıl 254 ECZACILIK VE ZEHİRLER YASASI", "BÖLÜM 154 CEZA YASASI"
+_CHAPTER = re.compile(r"^\s*(?:fas[ıi]l|b[öo]l[üu]m)\s*\d+\s+", re.I)
 # "60/2000 sayılı"
 _NUMBER = re.compile(r"(?<![\d/])(\d{1,3})\s*/\s*((?:19|20)\d{2})\s*s\s*ay[ıi]l[ıi]\b", re.I)
 
@@ -56,15 +65,16 @@ def _same_words(a: list[str], b: list[str]) -> bool:
 class LawIndex:
     """Laws (type yasa) by normalized title and by id."""
 
-    def __init__(self, laws: Iterable[tuple[str, str]]):
-        self.ids: set[str] = set()
+    def __init__(self, laws: Iterable[tuple[str, str]], extra_ids: Iterable[str] = ()):
+        # extra_ids: other parents a regulation may name (the Anayasa), by id only
+        self.ids: set[str] = set(extra_ids)
         self.by_key: dict[str, list[str]] = {}
         for doc_id, title in laws:
             self.ids.add(doc_id)
             # Amendment laws ("Şirketler (Değişiklik) Yasası") are never a parent.
             if is_amendment(title):
                 continue
-            key = _key(re.sub(r"^\s*\d{1,3}\s*/\s*\d{4}\s+say[ıi]l[ıi]\s+", "", title, flags=re.I))
+            key = _key(_CHAPTER.sub("", re.sub(r"^\s*\d{1,3}\s*/\s*\d{4}\s+say[ıi]l[ıi]\s+", "", title, flags=re.I)))
             self.by_key.setdefault(key, []).append(doc_id)
 
     def by_name(self, name: str) -> Optional[str]:
@@ -98,7 +108,26 @@ def parent_law(head: str, index: LawIndex) -> Optional[str]:
     # "YASASý" became "YASASı": upper case again for the header patterns
     text = re.sub(r"\b([A-ZÇĞİÖŞÜ]{3,})ı\b", r"\1I", text)
     # Skip the list of amending instruments ("[(5.2.2009 – R.G. 27 – ...)]").
-    text = re.sub(r"\[\((?:[^\[\]]){0,3000}?\]", " ", text)[:1500]
+    opening = re.sub(r"\[\((?:[^\[\]]){0,3000}?\]", " ", text)[:1500]
+    # Made by a court under the Anayasa (Yüksek İdare / Anayasa Mahkemesi tüzükleri)
+    if ANAYASA_ID in index.ids and _ANAYASA.search(opening):
+        return ANAYASA_ID
+    found = _scan(opening, index)
+    if found:
+        return found
+    # A long consolidation note in round brackets ("(26.10.2001 – R.G. 111 – ...)
+    # Sayılı Tüzükler İle Birleştirilmiş Şekli)", 2001 Petrol Ürünleri: 3,400
+    # characters) hides the law: read on after it.
+    end = _CONSOLIDATED.search(text[:6000])
+    if end and end.start() > 1000:
+        after = text[end.end():][:1500]
+        if ANAYASA_ID in index.ids and _ANAYASA.search(after[:600]):
+            return ANAYASA_ID
+        return _scan(after, index)
+    return None
+
+
+def _scan(text: str, index: LawIndex) -> Optional[str]:
     for match in _HEADER.finditer(text):
         name = match.group(1) + "YASASI"
         found = index.by_name(name)
@@ -121,6 +150,11 @@ def parent_law(head: str, index: LawIndex) -> Optional[str]:
         if found:
             return found
     for match in _PROSE.finditer(text):
+        # Not inside quoted new wording of an amending regulation ('"(C) ... Ceza
+        # Yasasının cinsel nitelikli suçlar ..."', tuzuk-185-2026).
+        before = text[: match.start()]
+        if before.count('"') % 2 or before.count("“") > before.count("”"):
+            continue
         found = index.by_name(match.group(1))
         if found:
             return found
@@ -136,7 +170,7 @@ def parent_law(head: str, index: LawIndex) -> Optional[str]:
     return None
 
 
-_REG_KIND = re.compile(r"\b(?:tuzugu|emirnamesi|yonetmeligi|teblig[i]?|kararnamesi)\s*$")
+_REG_KIND = re.compile(r"\b(?:tuzugu|tuzuk|emirnamesi|yonetmeligi|teblig[i]?|kararnamesi)\s*$")
 
 
 def parent_by_title(title: str, index: LawIndex) -> Optional[str]:
