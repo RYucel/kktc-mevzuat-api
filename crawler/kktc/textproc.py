@@ -1049,7 +1049,7 @@ def _embedded(num: int, letter: str = "") -> re.Pattern:
     # (yasa-50-2000 m.4), or a reference opening the body ("153. 149. maddenin",
     # yasa-16-1976)
     return re.compile(
-        rf"(?<![\d/.,])\b{num}{tail}\s*(?=(?:\[[\d/ ,]+\]\s*)?(?:\(1\)|\(A\)|[A-ZÇĞİÖŞÜ])|\d{{1,3}}[ \t]*\.?[ \t]*['’]?[a-zçğıöşü]*[ \t]+madde)"
+        rf"(?<![\d/.,])\b{num}{tail}\s*(?=(?:\[[\d/ ,;]+\]\s*)?(?:\(1\)|\(A\)|[“\"]?[A-ZÇĞİÖŞÜ])|\d{{1,3}}[ \t]*\.?[ \t]*['’]?[a-zçğıöşü]*[ \t]+madde)"
     )
 
 
@@ -1073,6 +1073,15 @@ def _recover_gaps(text: str, selected: list[dict], end: Optional[int]) -> list[d
     for idx, art in enumerate(selected):
         out.append(art)
         nxt = selected[idx + 1] if idx + 1 < len(selected) else None
+        if nxt is None and not art["suf"]:
+            # the article after the last one, when its number was not a
+            # candidate ("Koruma\nBölüm 153 5. Bu Yasanın ...", Fasıl 257)
+            m = _find_embedded(_embedded(art["num"] + 1), text, art["pos"] + 40, end if end is not None else len(text), art["num"] + 1)
+            if m and not _embedded(art["num"] + 2).search(text, m.end()):
+                start = _line_heading_start(text, m.start(), art["pos"])
+                if start - art["pos"] >= 40:
+                    out.append({"pos": start, "num": art["num"] + 1, "suf": "", "title": "", "priority": 3})
+            continue
         if nxt is None or art["suf"] or nxt["suf"]:
             continue
         gap = nxt["num"] - art["num"] - 1
@@ -1089,6 +1098,30 @@ def _recover_gaps(text: str, selected: list[dict], end: Optional[int]) -> list[d
             cur = {"pos": start, "num": num, "suf": "", "title": "", "priority": 3}
             out.append(cur)
     return out
+
+
+def _recover_lead(text: str, selected: list[dict]) -> list[dict]:
+    """Articles before the first selected one: "Eşya İmalinde Mermer Kullanımına
+    Kısıtlamalar. 3. (1)Kimse ..." when the selection started at 4 (yasa-fasil-141).
+    From the first selected number down to 1, the last start before the article
+    after it; contents-list lines are passed over (the next number follows).
+    Stops at the first number not found."""
+    first = selected[0]
+    if first["suf"] or not 2 <= first["num"] <= MAX_GAP + 1:
+        return selected
+    lead: list[dict] = []
+    cur_pos = first["pos"]
+    for num in range(first["num"] - 1, 0, -1):
+        found = None
+        for m in _embedded(num).finditer(text, 0, max(0, cur_pos - 40)):
+            if _find_embedded(_embedded(num), text, m.start(), m.end() + 1, num):
+                found = m
+        if not found:
+            break
+        start = _line_heading_start(text, found.start(), 0)
+        lead.insert(0, {"pos": start, "num": num, "suf": "", "title": "", "priority": 3})
+        cur_pos = start
+    return lead + selected
 
 
 def _recover_suffixes(text: str, selected: list[dict], end: Optional[int]) -> list[dict]:
@@ -1299,6 +1332,26 @@ def _strip_toc_run(text: str) -> str:
     return text[:removed_start] + "\n" + text[body_start:]
 
 
+_INDEX_HEADING_RE = re.compile(r"(?i)d[İIi]z[İIi]n|[İIi][çÇ][İIi]ndek[İIi]ler|[İIi][çÇ][ \t]*d[üÜ]zen")
+
+
+def _small_index(text: str, run: list[dict], rest: list[dict], peak: int) -> bool:
+    """An index of a short law: 1, 2, 3 ... with every entry a line apart,
+    then the same numbers again from 1. Under a "Maddelerin Dizini" heading
+    the body may lack the last numbers (Fasıl 257: index to 5, body to 4)."""
+    nums = [c["num"] for c in run]
+    gaps = [b["pos"] - a["pos"] for a, b in zip(run, run[1:])]
+    headed = bool(_INDEX_HEADING_RE.search(text, max(0, run[0]["pos"] - 80), run[0]["pos"] + 20))
+    return (
+        nums == list(range(1, len(nums) + 1))
+        and bool(gaps)
+        and statistics.median(gaps) < 90
+        and max(gaps) < 200
+        and rest[0]["num"] == 1
+        and max((c["num"] for c in rest), default=0) >= (peak - 2 if headed else peak)
+    )
+
+
 def _strip_numbered_toc(text: str) -> str:
     """Remove a table of contents written as bare numbered headings.
 
@@ -1322,11 +1375,14 @@ def _strip_numbered_toc(text: str) -> str:
     if sum(1 for a, b in zip(keyword_starts, keyword_starts[1:]) if b - a >= 200) >= 10:
         return text
     candidates = _article_candidates(text)
-    if len(candidates) < 20:
+    if len(candidates) < 6:
         return text
     peak = 0
     for idx, cand in enumerate(candidates):
-        if cand["num"] <= 2 and peak >= 10 and idx >= 10:
+        # a short law has a short index ("Maddelerin Dizini: 1. Kısa İsim 2.
+        # Tefsir ... 6.", Fasıl 141): held to stricter tests below
+        small = peak < 10
+        if cand["num"] <= 2 and peak >= 3 and idx >= 3 and (not small or _small_index(text, candidates[:idx], candidates[idx:], peak)):
             run = candidates[:idx]
             gaps = [b["pos"] - a["pos"] for a, b in zip(run, run[1:])]
             following = candidates[idx : idx + 8]
@@ -1380,6 +1436,29 @@ def _heading_start(text: str, pos: int, floor: int) -> int:
     return new_start
 
 
+_DASH_START_RE = re.compile(r"(?<![\w./(-])(\d{1,3})[ \t]*-[ \t]+(?=\(1\)|[A-ZÇĞİÖŞÜ])")
+
+
+def _dashed_as_dotted(text: str) -> Optional[str]:
+    """The text with "N- " article starts written "N. ", when at least four of
+    them run 1, 2, 3 ... (allowing gaps of one); else None."""
+    starts = list(_DASH_START_RE.finditer(text))
+    run, last = [], 0
+    for m in starts:
+        num = int(m.group(1))
+        # the first ones may be "1." and "2." ("Kısa İsim 1.", "Tefsir 2.")
+        if 1 <= num - last <= 2 or (not run and num <= 4):
+            run.append(m)
+            last = num
+    if len(run) < 4:
+        return None
+    out, prev = [], 0
+    for m in run:
+        out.append(text[prev : m.start()] + m.group(1) + ". ")
+        prev = m.end()
+    return "".join(out) + text[prev:]
+
+
 def split_articles(text: str) -> list[Chunk]:
     """Split a consolidated law text into article chunks.
 
@@ -1388,15 +1467,21 @@ def split_articles(text: str) -> list[Chunk]:
     """
     text = _strip_numbered_toc(_strip_toc_run(_strip_toc(normalize_margin_notes(text))))
     candidates = _article_candidates(text)
-    if len(candidates) < 2:
-        return []
-    selected = _select_article_sequence(candidates)
+    selected = _select_article_sequence(candidates) if len(candidates) >= 2 else []
+    # Articles numbered "N-" throughout ("Amaç 3- Bu Tüzüğün amacı ...", "Kapsam
+    # 4- ...", tuzuk-yari-bagimsiz-hayata-gecis-evleri-tuzugu): read as "N." when
+    # that gives a clearly longer sequence.
+    dashed = _dashed_as_dotted(text)
+    if dashed is not None:
+        alt = _select_article_sequence(_article_candidates(dashed))
+        if len(alt) >= len(selected) + 3:
+            text, selected = dashed, alt
     if len(selected) < 2:
         return []
 
     selected, annex_start = _cut_annexes(text, selected)
     selected = _inline_articles(text, selected, annex_start)
-    selected = _recover_suffixes(text, _recover_gaps(text, selected, annex_start), annex_start)
+    selected = _recover_suffixes(text, _recover_gaps(text, _recover_lead(text, selected), annex_start), annex_start)
 
     chunks: list[Chunk] = []
     preface = text[: selected[0]["pos"]].strip()
