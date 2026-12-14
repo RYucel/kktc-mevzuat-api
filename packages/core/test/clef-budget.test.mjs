@@ -63,3 +63,12 @@ test("textMethod: only an OCR extraction is reported", async () => {
   assert.equal(mapSummary(row, "https://x").text_method, "ocr");
   assert.equal(mapSummary({ ...row, text_status: "metadata" }, "https://x").text_method, null);
 });
+
+test("clefNeurons: clef-2 at its own price", async () => {
+  const { clefNeurons } = await import("../.test-build/rerank.js");
+  const input = { state: { soru: "x".repeat(3000) }, questions: {} };
+  const flash = clefNeurons(input);
+  assert.equal(clefNeurons(input, "clef-flash"), flash);
+  assert.ok(Math.abs(clefNeurons(input, "clef-2") / flash - 21818 / 3455) < 1e-9);
+  assert.equal(clefNeurons(input, "unknown"), flash);
+});
