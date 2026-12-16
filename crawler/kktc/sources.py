@@ -752,6 +752,8 @@ def merge_documents(catalogs: Iterable[list[dict[str, Any]]]) -> list[dict[str, 
     """
     merged: dict[str, dict[str, Any]] = {}
     zero_padded = 0  # copies joined only because of canonical_id (report)
+    split_off = 0  # same number, other document of the same source: own id
+    retained = 0  # same document listed twice by a source: the row with the file kept
     for docs in catalogs:
         for doc in docs:
             doc = dict(doc)
@@ -767,15 +769,37 @@ def merge_documents(catalogs: Iterable[list[dict[str, Any]]]) -> list[dict[str, 
                     else (f"karar-{pkey}" if pkey else make_doc_id("karar", None, doc.get("title", "")))
                 )
             else:
-                base_id = make_doc_id(
-                    doc["type"],
-                    number,
-                    doc.get("title", ""),
-                    fallback=str(pkey or ""),
-                )
+                # A "number" with no digit ("Birleştirilmiş", "DÜZELTME") names no
+                # document: 19 consolidated regulations came down to one id
+                # (16 Dec 2026). The title tells them apart.
+                # The row key (EnstrumanPkey) tells them apart: tuzuk-p4452.
+                if number and not re.search(r"\d", str(number)):
+                    base_id = f"{doc['type']}-p{pkey}" if pkey else make_doc_id(doc["type"], None, doc.get("title", ""))
+                else:
+                    base_id = make_doc_id(
+                        doc["type"],
+                        number,
+                        doc.get("title", ""),
+                        fallback=str(pkey or ""),
+                    )
             if doc.get("language") == "en" and not base_id.endswith("-en"):
                 base_id += "-en"
             existing = merged.get(base_id)
+            if existing is not None and doc["type"] != "karar":
+                clash = _same_source_clash(existing, doc)
+                if clash == "duplicate":
+                    # The same document listed twice by one source (49/2014: a row
+                    # without a file and one with it): keep the row that has the file.
+                    if (doc.get("pdf_url") or doc.get("content")) and not (existing.get("pdf_url") or existing.get("content")):
+                        _take_row(existing, doc)
+                        retained += 1
+                    continue
+                if clash == "other":
+                    # A different document with the same number (61/2024 amending
+                    # rules, two Satış Tüzükleri 2024, 6/1961): its own id.
+                    base_id = f"{base_id}-p{pkey}"
+                    split_off += 1
+                    existing = merged.get(base_id)
             if existing is None:
                 doc["_id"] = base_id
                 doc["sources"] = [_source_ref(doc)]
@@ -813,7 +837,93 @@ def merge_documents(catalogs: Iterable[list[dict[str, Any]]]) -> list[dict[str, 
             existing["_id"] = base_id
     if zero_padded:
         log.info("merged %d copies whose numbers differ only in leading zeros", zero_padded)
+    if split_off or retained:
+        log.info("same-number rows of one source: %d kept under their own id, %d duplicates replaced by the row with the file", split_off, retained)
     return list(merged.values())
+
+
+def _same_source_clash(existing: dict[str, Any], doc: dict[str, Any]) -> Optional[str]:
+    """None when doc may be merged into existing (the other source's copy, or the
+    same row again); "duplicate" when the same source lists the same title under
+    another row; "other" when it lists a different document under the same id."""
+    pkey = (doc.get("extra") or {}).get("pkey")
+    source = doc.get("source")
+    if not pkey or not source:
+        return None
+    rows = [ref for ref in existing.get("sources") or [] if ref.get("source") == source and ref.get("pkey")]
+    if not rows or any(str(ref["pkey"]) == str(pkey) for ref in rows):
+        return None
+    # The same file under two rows is one document whatever the titles say
+    # (1035-2023: "Elektronik Haberleşme Yasası Telsiz (Değişiklik) Tüzüğü" and
+    # "Telsiz (Değişiklik) Tüzüğü", both 1035-2023.pdf).
+    files = {str(ref.get("dosya") or "").lower() for ref in rows} | {str((existing.get("extra") or {}).get("dosya") or "").lower()}
+    if str((doc.get("extra") or {}).get("dosya") or "").lower() in files - {""}:
+        return "duplicate"
+    titles = [existing.get("title") or ""] + [ref.get("title") or "" for ref in rows if ref.get("title")]
+    if any(same_title(t, doc.get("title") or "") for t in titles):
+        return "duplicate"
+    return "other"
+
+
+# Words that do not tell two titles of one number apart ("2007 Paşaköy Belediyesi
+# İhale Tüzüğü" / "Paşaköy Belediyesi İhale Tüzüğü"; "KKTC ..." / "Kuzey Kıbrıs
+# Türk Cumhuriyeti ...").
+_TITLE_NOISE = {
+    "tuzugu", "tuzuk", "nizamnamesi", "nizamname", "yasasi", "yasa", "kanunu", "kanun",
+    "ve", "ile", "hakkinda", "sayili", "belediyesi", "belediye", "no", "kktc", "kuzey", "kibris", "turk",
+    "cumhuriyeti", "federe", "devleti", "devletinde", "cemaat", "meclisi",
+}
+_ENGLISH_TITLE = re.compile(r"(?i)(?:\b|[a-z])(law|low|laws|code|ordinance|regulations?|rules|order|act|property)\b")
+_TURKISH_TITLE = re.compile(r"(?i)yasa|kanun|t[üu]z[üu]k|emirname|nizamname|y[öo]netmeli")
+
+
+def _title_words(title: str) -> list[str]:
+    folded = re.sub(r"^\s*\d{4}\s+", "", normalize_title(title))
+    return [w for w in re.sub(r"[^a-z0-9 ]", " ", folded).split() if len(w) > 1 and not w.isdigit() and w not in _TITLE_NOISE]
+
+
+def _english(title: str) -> bool:
+    """'Advocates Law', 'Commissions of InquiryLaw', 'Peace and Order (Preservatiôiı) Law'."""
+    return bool(_ENGLISH_TITLE.search(title or "")) and not _TURKISH_TITLE.search(title or "")
+
+
+def same_title(a: str, b: str) -> bool:
+    """Whether two rows of one source under one number name the same document:
+    an English translation row (mahkemeler lists 'Advocates Law' under Fasıl 2
+    next to 'Avukatlar Yasası'), the same words with or without the year or the
+    'KKTC' prefix, or with a space more ('Taş Ocakları' / 'Taşocakları'). A
+    consolidated copy ('... Tüzüğü Birleştirilmiş') is another document."""
+    if _english(a) or _english(b):
+        return True
+    wa, wb = _title_words(a), _title_words(b)
+    if ("birlestirilmis" in wa) != ("birlestirilmis" in wb):
+        return False
+    # an amending regulation is not the one it amends
+    if bool({"degisiklik", "deg"} & set(wa)) != bool({"degisiklik", "deg"} & set(wb)):
+        return False
+    wa = [w for w in wa if w not in ("degisiklik", "deg")]
+    wb = [w for w in wb if w not in ("degisiklik", "deg")]
+    if not wa or not wb:
+        return normalize_title(a) == normalize_title(b)
+    if "".join(wa) == "".join(wb):
+        return True
+    sa, sb = set(wa), set(wb)
+    return len(sa & sb) / len(sa | sb) >= 0.5
+
+
+def _take_row(existing: dict[str, Any], doc: dict[str, Any]) -> None:
+    """Replace a same-source row without a file by the one with it."""
+    pkey = (doc.get("extra") or {}).get("pkey")
+    for ref in existing.get("sources") or []:
+        if ref.get("source") == doc.get("source"):
+            ref.update(_source_ref(doc))
+            break
+    if existing.get("source") == doc.get("source"):
+        for key in ("source_url", "pdf_url", "content"):
+            if doc.get(key):
+                existing[key] = doc[key]
+        existing.setdefault("extra", {}).update({k: v for k, v in (doc.get("extra") or {}).items() if v})
+        existing["extra"]["pkey"] = pkey
 
 
 def _source_ref(doc: dict[str, Any]) -> dict[str, Any]:
@@ -822,6 +932,8 @@ def _source_ref(doc: dict[str, Any]) -> dict[str, Any]:
         "url": doc.get("source_url"),
         "pdf_url": doc.get("pdf_url"),
         "pkey": (doc.get("extra") or {}).get("pkey"),
+        "title": doc.get("title"),
+        "dosya": (doc.get("extra") or {}).get("dosya"),
     }
 
 
