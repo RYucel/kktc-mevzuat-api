@@ -98,11 +98,11 @@ const DEFAULT_CLEF_DAILY_NEURONS = 8000;
 const DEFAULT_CLEF_ADMIN_DAILY_NEURONS = 12000;
 /**
  * One-off higher admin limits for measurement days (UTC dates). 18 Dec 2026:
- * clef-flash and gemini-decision-2 side by side, ~12K neuron units (gemini is
+ * clef-flash and gemini-decision-2 side by side on questions, probe and keywords, ~14K neuron units (gemini is
  * billed by Google; its units only keep the guard meaningful). Steve approved,
  * 16 Dec. Expires by itself; remove the entry afterwards.
  */
-const CLEF_ADMIN_DAY_NEURONS: Record<string, number> = { "2026-12-18": 15000 };
+const CLEF_ADMIN_DAY_NEURONS: Record<string, number> = { "2026-12-18": 20000 };
 const CENTI = 100;
 /** /admin/decide calls per UTC day (eval-clef measurements; ~2.3K tokens each). */
 const DEFAULT_DECIDE_ADMIN_DAILY_LIMIT = 300;
