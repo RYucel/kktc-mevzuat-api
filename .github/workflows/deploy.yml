@@ -64,10 +64,20 @@ jobs:
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
         run: npm --workspace apps/worker run deploy
 
-      # The Gemini comparison ended on 12 Nov 2026 (Clef stays); remove its key from the Worker.
-      - name: Remove the unused Gemini key
+      # Gemini Decision 2 measurements (?clef=gemini-decision-2, admin only):
+      # the key comes from the GEMINI_API_KEY repository secret. Without it the
+      # Worker's key is removed, so a deploy never leaves a stale key behind.
+      - name: Set the Gemini key
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
-        run: cd apps/worker && (printf 'y\n' | npx wrangler secret delete GEMINI_API_KEY || true)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          cd apps/worker
+          if [ -n "$GEMINI_API_KEY" ]; then
+            printf '%s' "$GEMINI_API_KEY" | npx wrangler secret put GEMINI_API_KEY
+          else
+            printf 'y\n' | npx wrangler secret delete GEMINI_API_KEY || true
+          fi
 
       - name: Derive admin token
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
