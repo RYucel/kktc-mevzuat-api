@@ -189,7 +189,34 @@ export const CLEF_NEURONS_PER_MTOK = 3455;
 export const CLEF_MODEL_NEURONS_PER_MTOK: Record<string, number> = {
   "clef-flash": CLEF_NEURONS_PER_MTOK,
   "clef-2": 21818,
+  // Google's Decisions API ($0.10 per million input tokens, 15 Dec 2026), billed by
+  // Google, not Workers AI; counted in the same neuron units only to keep the
+  // daily limit meaningful.
+  "gemini-decision-2": 9091,
 };
+
+/** Models answered by Google's Decisions API rather than Workers AI. */
+export const GEMINI_DECISION_MODELS = new Set(["gemini-decision-2"]);
+
+/**
+ * The Clef request ({ state, questions }) as a Decisions API call: the same
+ * question types and criteria; the state goes in as the shared input text. The
+ * answer has the same shape ({ answers: { pick: { choice, probabilities } } }),
+ * so parseRerank and parseAsk read it as they are.
+ * https://aistudio.google.com/docs/decisions-api
+ */
+export function geminiDecide(apiKey: string, fetcher: typeof fetch = fetch): DecideFn {
+  return async (model, input) => {
+    const { state, questions } = input as { state?: unknown; questions?: unknown };
+    const response = await fetcher("https://generativelanguage.googleapis.com/v1beta/decisions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({ model, input: JSON.stringify(state ?? {}), questions }),
+    });
+    if (!response.ok) throw new Error(`Decisions API ${response.status}: ${(await response.text()).slice(0, 200)}`);
+    return response.json();
+  };
+}
 /** Tokens of the choice answer (one choice and its probabilities). */
 const ANSWER_TOKENS = 40;
 

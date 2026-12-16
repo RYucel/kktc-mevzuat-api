@@ -1,6 +1,8 @@
 import {
   clefNeurons,
   CLEF_MODEL_NEURONS_PER_MTOK,
+  GEMINI_DECISION_MODELS,
+  geminiDecide,
   RERANK_MODEL,
   askInput,
   clefReranker,
@@ -52,6 +54,8 @@ export interface Env {
   VECTOR_ADMIN_TOKEN?: string;
   /** "off" disables Clef answer reranking. */
   RERANK?: string;
+  /** Google AI Studio key for ?clef=gemini-decision-2 measurements (secret; optional). */
+  GEMINI_API_KEY?: string;
   /** Clef neurons allowed per UTC day (default 8000, inside the free Workers AI allocation). */
   CLEF_DAILY_NEURONS?: string;
   /** Clef neurons per UTC day for our own jobs (admin token: evals, smoke), counted apart (default 12000). */
@@ -570,11 +574,16 @@ export default {
     // New keys in hundredths of a neuron (the old "clef" and "clef-admin" counted calls).
     // Admin measurements may try another decision model (?clef=clef-2); it is
     // charged at its own price against the same daily limit.
+    // ?clef=gemini-decision-2 (admin only) asks Google's Decisions API instead,
+    // when the GEMINI_API_KEY secret is set.
     const asked = new URL(request.url).searchParams.get("clef") ?? "";
-    const clefModel = admin && asked in CLEF_MODEL_NEURONS_PER_MTOK ? asked : RERANK_MODEL;
+    const gemini = GEMINI_DECISION_MODELS.has(asked) && env.GEMINI_API_KEY ? geminiDecide(env.GEMINI_API_KEY) : undefined;
+    const clefModel =
+      admin && asked in CLEF_MODEL_NEURONS_PER_MTOK && (!GEMINI_DECISION_MODELS.has(asked) || gemini) ? asked : RERANK_MODEL;
+    const decideWith = clefModel === asked && gemini ? gemini : decide;
     const rerank =
-      decide && env.RERANK !== "off" && clefLimit > 0
-        ? limitedReranker(clefReranker(decide, clefModel), env.DB, clefLimit, admin ? "clef-admin-cn" : "clef-cn", meter, clefModel)
+      decideWith && env.RERANK !== "off" && clefLimit > 0
+        ? limitedReranker(clefReranker(decideWith, clefModel), env.DB, clefLimit, admin ? "clef-admin-cn" : "clef-cn", meter, clefModel)
         : undefined;
     const rewriteLimit = admin
       ? Number(env.REWRITE_ADMIN_DAILY_LIMIT ?? DEFAULT_REWRITE_ADMIN_DAILY_LIMIT)
