@@ -24,6 +24,8 @@
     {"q": "Yunanistan'da cumhurbaşkanı kaç yıllığına seçilir?", "unanswerable": true, "set": "unanswerable"},
     {"q": "Mars'ta arsa satın almak için hangi izin gerekir?", "unanswerable": true, "set": "unanswerable"},
     {"q": "Evime tamir için çağırdığım tesisatçı düşüp yaralanırsa ev sahibi olarak sorumlu olur muyum?", "expect": "yasa-fasil-148", "ref": "Madde 51", "must": ["zilyedinde"], "set": "long-article"},
-    {"q": "Evime gelen ustaya, işte yaralanırsa benden tazminat istemeyeceğine dair bir belge imzalatırsam bu geçerli olur mu?", "expect": "yasa-fasil-148", "ref": "Madde 57", "alt": [{"expect": "yasa-fasil-148", "ref": "Madde 59"}], "set": "long-article"}
+    {"q": "Evime gelen ustaya, işte yaralanırsa benden tazminat istemeyeceğine dair bir belge imzalatırsam bu geçerli olur mu?", "expect": "yasa-fasil-148", "ref": "Madde 57", "alt": [{"expect": "yasa-fasil-148", "ref": "Madde 59"}], "set": "long-article"},
+    {"q": "Süresi bir yılı aşan uluslararası antlaşmalar Meclis onayı gerektirir mi?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 90", "must": ["bir yılı aşmayan"], "set": "long-article"},
+    {"q": "Türkiye ile yapılan bir yıllık ekonomik ve mali işbirliği protokolü Cumhuriyet Meclisinin onayına sunulmak zorunda mı?", "expect": "anayasa-kktc-anayasasi", "ref": "Madde 90", "must": ["bir yılı aşmayan"], "set": "long-article"}
   ]
 }
