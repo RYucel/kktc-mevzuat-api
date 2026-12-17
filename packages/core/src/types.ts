@@ -307,6 +307,9 @@ export interface AnswerResponse {
   rerank?: {
     model: string;
     applied: boolean;
+    /** pair=: the two decision models chose different first candidates (here or in the focus step). */
+    disagree?: boolean;
+    second?: { model: string; top?: number; error?: string };
     candidates?: number;
     passages_per_document?: number;
     /** Focus step: Clef asked again among more articles of its chosen statute. */
@@ -317,6 +320,7 @@ export interface AnswerResponse {
     quote_pick?: { paragraphs: number; chosen: number; probability: number };
     verify?: { applied: boolean; answers?: number; refers?: number; error?: string; before?: "high" | "medium" | "low" };
     focus?: {
+      disagree?: boolean;
       document_id: string;
       document_ids?: string[];
       candidates: number;
@@ -474,7 +478,8 @@ export type ConfidenceCap =
   | "outside_category"
   | "regulation_exists"
   | "ocr_text"
-  | "unreranked";
+  | "unreranked"
+  | "models_disagree";
 
 export interface QueryRewriteInfo {
   terms: string[];

@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { pairReranker } from "../.test-build/rerank.js";
+
+const fixed = (model, probabilities, none = 0.1) => ({ model, async rerank() { return { model, probabilities, none }; } });
+const failing = (model) => ({ model, async rerank() { throw new Error("402"); } });
+
+test("agree mode keeps the first ranking and flags a different first choice", async () => {
+  const r = await pairReranker(fixed("a", [0.6, 0.3]), fixed("b", [0.2, 0.7])).rerank("q", []);
+  assert.deepEqual(r.probabilities, [0.6, 0.3]);
+  assert.equal(r.disagree, true);
+  assert.deepEqual(r.second, { model: "b", top: 1 });
+  const same = await pairReranker(fixed("a", [0.6, 0.3]), fixed("b", [0.5, 0.4])).rerank("q", []);
+  assert.equal(same.disagree, false);
+});
+
+test("mean mode averages both models", async () => {
+  const r = await pairReranker(fixed("a", [0.6, 0.3], 0.1), fixed("b", [0.2, 0.7], 0.3), "mean").rerank("q", []);
+  assert.deepEqual(r.probabilities.map((p) => Math.round(p * 100) / 100), [0.4, 0.5]);
+  assert.equal(Math.round(r.none * 100) / 100, 0.2);
+  assert.equal(r.disagree, true);
+});
+
+test("a failing second model leaves the first answer, recorded", async () => {
+  const r = await pairReranker(fixed("a", [0.6, 0.3]), failing("b")).rerank("q", []);
+  assert.deepEqual(r.probabilities, [0.6, 0.3]);
+  assert.equal(r.disagree, undefined);
+  assert.equal(r.second.error, "unavailable");
+});
+
+test("a failing first model fails the pair", async () => {
+  await assert.rejects(pairReranker(failing("a"), fixed("b", [0.5, 0.5])).rerank("q", []), /402/);
+});

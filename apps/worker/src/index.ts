@@ -2,6 +2,7 @@ import {
   clefNeurons,
   CLEF_MODEL_NEURONS_PER_MTOK,
   GEMINI_DECISION_MODELS,
+  pairReranker,
   geminiDecide,
   RERANK_MODEL,
   askInput,
@@ -97,13 +98,13 @@ const DEFAULT_CLEF_DAILY_NEURONS = 8000;
  */
 const DEFAULT_CLEF_ADMIN_DAILY_NEURONS = 12000;
 /**
- * One-off higher admin limits for measurement days (UTC dates). 16 Dec 2026
- * (second time): measurements F (three clef-flash variants) and G (clef-flash
- * vs gemini-decision-2 on questions, probe and keywords) the same day, ~23K
- * on top of the ~27K already used (F on questions+probe). Steve approved up to $1, 16 Dec.
+ * One-off higher admin limits for measurement days (UTC dates). 17 Dec 2026:
+ * pair=gemini-decision-2 in two modes (agree, mean), both models on every
+ * question, ~22K on top of the ~10K already used (Gemini's units are billed by
+ * Google, ~$0.17; clef-flash ~$0.07). Steve approved the ensemble test, 17 Dec.
  * Expires by itself; remove the entry afterwards.
  */
-const CLEF_ADMIN_DAY_NEURONS: Record<string, number> = { "2026-12-16": 62000 };
+const CLEF_ADMIN_DAY_NEURONS: Record<string, number> = { "2026-12-17": 36000 };
 const CENTI = 100;
 /** /admin/decide calls per UTC day (eval-clef measurements; ~2.3K tokens each). */
 const DEFAULT_DECIDE_ADMIN_DAILY_LIMIT = 300;
@@ -583,10 +584,28 @@ export default {
     const clefModel =
       admin && asked in CLEF_MODEL_NEURONS_PER_MTOK && (!GEMINI_DECISION_MODELS.has(asked) || gemini) ? asked : RERANK_MODEL;
     const decideWith = clefModel === asked && gemini ? gemini : decide;
-    const rerank =
+    const counterKey = admin ? "clef-admin-cn" : "clef-cn";
+    const single =
       decideWith && env.RERANK !== "off" && clefLimit > 0
-        ? limitedReranker(clefReranker(decideWith, clefModel), env.DB, clefLimit, admin ? "clef-admin-cn" : "clef-cn", meter, clefModel)
+        ? limitedReranker(clefReranker(decideWith, clefModel), env.DB, clefLimit, counterKey, meter, clefModel)
         : undefined;
+    // ?pair=gemini-decision-2 (admin only, measuring): a second decision model
+    // ranks the same candidates; &pair_mode=mean averages the two, otherwise a
+    // disagreement only caps "high". Both are charged against the same limit.
+    const paired = new URL(request.url).searchParams.get("pair") ?? "";
+    const pairMode = new URL(request.url).searchParams.get("pair_mode") === "mean" ? "mean" : "agree";
+    const pairDecide =
+      admin && paired !== clefModel && paired in CLEF_MODEL_NEURONS_PER_MTOK
+        ? GEMINI_DECISION_MODELS.has(paired)
+          ? env.GEMINI_API_KEY
+            ? geminiDecide(env.GEMINI_API_KEY)
+            : undefined
+          : decide
+        : undefined;
+    const rerank =
+      single && pairDecide
+        ? pairReranker(single, limitedReranker(clefReranker(pairDecide, paired), env.DB, clefLimit, counterKey, meter, paired), pairMode)
+        : single;
     const rewriteLimit = admin
       ? Number(env.REWRITE_ADMIN_DAILY_LIMIT ?? DEFAULT_REWRITE_ADMIN_DAILY_LIMIT)
       : Number(env.REWRITE_DAILY_LIMIT ?? DEFAULT_REWRITE_DAILY_LIMIT);
