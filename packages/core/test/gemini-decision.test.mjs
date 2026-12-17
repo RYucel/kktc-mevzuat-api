@@ -28,3 +28,9 @@ test("geminiDecide throws on an HTTP error", async () => {
   const fakeFetch = async () => new Response("quota", { status: 429 });
   await assert.rejects(geminiDecide("K", fakeFetch)("gemini-decision-2", { state: {}, questions: {} }), /429/);
 });
+
+test("a reranker reports the model it asks, for failed calls too", async () => {
+  const { clefReranker } = await import("../.test-build/rerank.js");
+  assert.equal(clefReranker(async () => ({}), "gemini-decision-2").model, "gemini-decision-2");
+  assert.equal(clefReranker(async () => ({})).model, "clef-flash");
+});

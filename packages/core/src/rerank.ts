@@ -69,6 +69,8 @@ export interface RerankOptions {
 }
 
 export interface Reranker {
+  /** The decision model this reranker asks, reported when a call fails. */
+  model?: string;
   rerank(question: string, candidates: RerankCandidate[], options?: RerankOptions): Promise<RerankResult>;
   /**
    * Yes/no questions about one shared state (decision models' `noul` type):
@@ -243,6 +245,7 @@ export function parseRerank(output: unknown, count: number, model = RERANK_MODEL
 
 export function clefReranker(decide: DecideFn, model = RERANK_MODEL): Reranker {
   return {
+    model,
     async ask(state, questions) {
       const output = await decide(model, { model, ...askInput(state, questions) });
       const result = parseAsk(output, Object.keys(questions));
