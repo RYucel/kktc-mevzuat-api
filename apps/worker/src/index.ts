@@ -168,6 +168,7 @@ function limitedReranker(
     return neurons;
   };
   return {
+    model: inner.model,
     async rerank(question, candidates, options) {
       await charge(rerankInput(question, candidates, options));
       return inner.rerank(question, candidates, options);

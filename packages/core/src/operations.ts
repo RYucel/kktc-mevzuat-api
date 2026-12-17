@@ -18,7 +18,7 @@ import {
 } from "./sql.js";
 import { buildCitation } from "./citation.js";
 import { conceptMatch, type LegalConcept, matchConcepts } from "./legal-concepts.js";
-import { ANSWER_CANDIDATES, ANSWER_PASSAGES, CHILDREN_OPTIONS, LAW_PICK_OPTIONS, RERANK_CANDIDATES, RerankLimitError, TOC_OPTIONS, wantsRerank } from "./rerank.js";
+import { ANSWER_CANDIDATES, ANSWER_PASSAGES, CHILDREN_OPTIONS, LAW_PICK_OPTIONS, RERANK_CANDIDATES, RERANK_MODEL, RerankLimitError, TOC_OPTIONS, wantsRerank } from "./rerank.js";
 import { findTerms, TERM_HITS, type TermHit } from "./terms.js";
 import { categoryName } from "./categories.js";
 import { canonicalDocId, categoryDocuments, displayNames, documentCategories, isAmendment, legislationTitles, parentLaw, regulationsOf, STATUTE_ALIASES, supersededStatutes } from "./titles.js";
@@ -959,7 +959,7 @@ export async function answerQuestion(
     } catch (error) {
       console.warn("law pick failed:", error instanceof Error ? error.message : error);
       rerank = {
-        model: "clef-flash",
+        model: reranker.model ?? RERANK_MODEL,
         applied: false,
         error: error instanceof RerankLimitError ? "daily_limit" : "unavailable",
       };
@@ -1002,7 +1002,7 @@ export async function answerQuestion(
       // Quota, timeout or an unexpected answer: keep today's ranking.
       console.warn("rerank failed:", error instanceof Error ? error.message : error);
       rerank = {
-        model: "clef-flash",
+        model: reranker.model ?? RERANK_MODEL,
         applied: false,
         error: error instanceof RerankLimitError ? "daily_limit" : "unavailable",
         ...(params.debug ? { error_detail: (error instanceof Error ? error.message : String(error)).slice(0, 300) } : {}),
