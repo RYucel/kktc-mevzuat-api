@@ -61,6 +61,8 @@ export interface RerankResult {
   disagree?: boolean;
   /** pairReranker: the second model, and its error if it failed. */
   second?: { model: string; top?: number; error?: string };
+  /** fallbackReranker: the first model failed and this one answered instead. */
+  fallback_from?: { model: string; error: string };
 }
 
 export interface RerankOptions {
@@ -300,5 +302,41 @@ export function pairReranker(first: Reranker, second: Reranker, mode: "agree" | 
         second: info,
       };
     },
+  };
+}
+
+/**
+ * The first model, and the second one only when the first fails (Gemini
+ * Decision 2 out of credit, over its own daily limit, a timeout): the answer
+ * then carries fallback_from. Yes/no questions (ask) the same way.
+ */
+export function fallbackReranker(first: Reranker, backup: Reranker): Reranker {
+  const why = (error: unknown) => (error instanceof RerankLimitError ? "daily_limit" : "unavailable");
+  const note = (error: unknown) => {
+    console.warn(`${first.model ?? "first reranker"} failed, using ${backup.model ?? "backup"}:`, error instanceof Error ? error.message : error);
+  };
+  return {
+    model: first.model,
+    async rerank(question, candidates, options) {
+      try {
+        return await first.rerank(question, candidates, options);
+      } catch (error) {
+        note(error);
+        const answer = await backup.rerank(question, candidates, options);
+        return { ...answer, fallback_from: { model: first.model ?? "?", error: why(error) } };
+      }
+    },
+    ...(first.ask && backup.ask
+      ? {
+          async ask(state: Record<string, unknown>, questions: Record<string, string>) {
+            try {
+              return await first.ask!(state, questions);
+            } catch (error) {
+              note(error);
+              return backup.ask!(state, questions);
+            }
+          },
+        }
+      : {}),
   };
 }
