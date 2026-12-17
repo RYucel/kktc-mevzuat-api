@@ -57,6 +57,10 @@ export interface RerankResult {
   probabilities: number[];
   /** Probability that none of them answers. */
   none: number;
+  /** pairReranker: the two models chose different first candidates. */
+  disagree?: boolean;
+  /** pairReranker: the second model, and its error if it failed. */
+  second?: { model: string; top?: number; error?: string };
 }
 
 export interface RerankOptions {
@@ -257,6 +261,44 @@ export function clefReranker(decide: DecideFn, model = RERANK_MODEL): Reranker {
       const result = parseRerank(output, candidates.length, model);
       if (!result) throw new Error("Clef yanıtı çözümlenemedi.");
       return result;
+    },
+  };
+}
+
+/**
+ * Two decision models on the same question (admin measurement, ?pair=).
+ * "agree": the first model's ranking, plus whether the second model's first
+ * choice differs. "mean": both models' probabilities averaged. If the second
+ * model fails, the first model's answer is used as it is (recorded).
+ * The first model's yes/no questions (ask) are used unchanged.
+ */
+export function pairReranker(first: Reranker, second: Reranker, mode: "agree" | "mean" = "agree"): Reranker {
+  const top = (p: number[]) => p.reduce((best, x, i) => (x > p[best] ? i : best), 0);
+  return {
+    model: `${first.model ?? RERANK_MODEL}+${second.model ?? "?"}${mode === "mean" ? "(mean)" : ""}`,
+    ...(first.ask ? { ask: first.ask.bind(first) } : {}),
+    async rerank(question, candidates, options) {
+      const [a, b] = await Promise.allSettled([
+        first.rerank(question, candidates, options),
+        second.rerank(question, candidates, options),
+      ]);
+      if (a.status === "rejected") throw a.reason;
+      const one = a.value;
+      if (b.status === "rejected") {
+        const error = b.reason instanceof RerankLimitError ? "daily_limit" : "unavailable";
+        return { ...one, second: { model: second.model ?? "?", error } };
+      }
+      const two = b.value;
+      const disagree = top(one.probabilities) !== top(two.probabilities);
+      const info = { model: second.model ?? two.model, top: top(two.probabilities) };
+      if (mode === "agree") return { ...one, disagree, second: info };
+      return {
+        model: `${one.model}+${two.model}(mean)`,
+        probabilities: one.probabilities.map((p, i) => (p + (two.probabilities[i] ?? 0)) / 2),
+        none: (one.none + two.none) / 2,
+        disagree,
+        second: info,
+      };
     },
   };
 }

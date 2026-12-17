@@ -947,6 +947,7 @@ export async function answerQuestion(
       rerank = {
         model: result.model,
         applied: true,
+        ...(result.second ? { second: result.second, disagree: result.disagree === true } : {}),
         law_pick: true,
         candidates: order.length,
         passages_per_document: 1,
@@ -983,6 +984,7 @@ export async function answerQuestion(
       rerank = {
         model: result.model,
         applied: true,
+        ...(result.second ? { second: result.second, disagree: result.disagree === true } : {}),
         candidates: order.length,
         passages_per_document: passages,
         top_probability: round3(order[0]?.p ?? 0),
@@ -1198,6 +1200,9 @@ export async function answerQuestion(
     // nothing checked that the passage answers. Measured 30 Nov 2026 with the quota
     // spent (21 of 153 questions reranked): 31 of 63 "high" answers were wrong.
     if (rerank && rerank.applied === false && rerank.error) caps.push("unreranked");
+    // pair= (measuring): a second decision model chose another first candidate,
+    // in the first ranking or in the focus step.
+    if (rerank?.disagree || rerank?.focus?.disagree) caps.push("models_disagree");
   }
   // verify=1: "which candidate fits best" always has a winner, even when
   // none answers. One more, cheap question about the quoted window alone.
@@ -1346,6 +1351,7 @@ async function focusStatutes(
     info.applied = true;
     info.top_probability = round3(order[0]?.p ?? 0);
     info.none_probability = round3(answer.none);
+    if (answer.second) info.disagree = answer.disagree === true;
     // "None of these articles": keep the first step's choice.
     if (answer.none >= (order[0]?.p ?? 0)) return { info };
     return { info, passages: order.map(({ passage, p, i }) => ({ passage, p, shown: texts[i] })) };
@@ -1737,6 +1743,7 @@ const CAP_LABELS: Record<ConfidenceCap, string> = {
   regulation_exists: "ayrıntı bu yasaya dayanan tüzükte olabilir",
   ocr_text: "metin taranmış PDF'ten OCR ile okundu; resmî PDF'le karşılaştırın",
   unreranked: "sıralama modeli şu an kullanılamadı; alıntının soruyu cevapladığı doğrulanmadı",
+  models_disagree: "iki sıralama modeli farklı pasajı seçti",
 };
 
 export function answerMarkdown(response: AnswerResponse): string {
