@@ -31,3 +31,17 @@ test("a failing second model leaves the first answer, recorded", async () => {
 test("a failing first model fails the pair", async () => {
   await assert.rejects(pairReranker(failing("a"), fixed("b", [0.5, 0.5])).rerank("q", []), /402/);
 });
+
+test("fallbackReranker uses the backup only when the first fails, and says so", async () => {
+  const { fallbackReranker, RerankLimitError } = await import("../.test-build/rerank.js");
+  const ok = await fallbackReranker(fixed("g", [0.9, 0.1]), fixed("c", [0.2, 0.8])).rerank("q", []);
+  assert.equal(ok.model, "g");
+  assert.equal(ok.fallback_from, undefined);
+  const down = await fallbackReranker(failing("g"), fixed("c", [0.2, 0.8])).rerank("q", []);
+  assert.equal(down.model, "c");
+  assert.deepEqual(down.fallback_from, { model: "g", error: "unavailable" });
+  const limited = { model: "g", async rerank() { throw new RerankLimitError(); } };
+  const capped = await fallbackReranker(limited, fixed("c", [0.2, 0.8])).rerank("q", []);
+  assert.equal(capped.fallback_from.error, "daily_limit");
+  await assert.rejects(fallbackReranker(failing("g"), failing("c")).rerank("q", []), /402/);
+});

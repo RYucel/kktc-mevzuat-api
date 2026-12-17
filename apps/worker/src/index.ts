@@ -3,6 +3,7 @@ import {
   CLEF_MODEL_NEURONS_PER_MTOK,
   GEMINI_DECISION_MODELS,
   pairReranker,
+  fallbackReranker,
   geminiDecide,
   RERANK_MODEL,
   askInput,
@@ -55,8 +56,13 @@ export interface Env {
   VECTOR_ADMIN_TOKEN?: string;
   /** "off" disables Clef answer reranking. */
   RERANK?: string;
-  /** Google AI Studio key for ?clef=gemini-decision-2 measurements (secret; optional). */
+  /** Google AI Studio key (secret). With it, Gemini Decision 2 ranks by default, clef-flash as fallback. */
   GEMINI_API_KEY?: string;
+  /** "clef-flash" switches the default ranking back to clef-flash alone. */
+  DECIDER?: string;
+  /** Gemini Decision 2 units allowed per UTC day (public default 40000 ≈ $0.44; admin 20000). */
+  GEMINI_DAILY_UNITS?: string;
+  GEMINI_ADMIN_DAILY_UNITS?: string;
   /** Clef neurons allowed per UTC day (default 8000, inside the free Workers AI allocation). */
   CLEF_DAILY_NEURONS?: string;
   /** Clef neurons per UTC day for our own jobs (admin token: evals, smoke), counted apart (default 12000). */
@@ -98,13 +104,20 @@ const DEFAULT_CLEF_DAILY_NEURONS = 8000;
  */
 const DEFAULT_CLEF_ADMIN_DAILY_NEURONS = 12000;
 /**
- * One-off higher admin limits for measurement days (UTC dates). 17 Dec 2026:
- * pair=gemini-decision-2 in two modes (agree, mean), both models on every
- * question, ~22K on top of the ~10K already used (Gemini's units are billed by
- * Google, ~$0.17; clef-flash ~$0.07). Steve approved the ensemble test, 17 Dec.
- * Expires by itself; remove the entry afterwards.
+ * Gemini Decision 2 (default ranking since 17 Dec 2026; measured: madde 73.4%,
+ * high-but-wrong 6/80 against clef-flash's 72.9% and 13/93). Units are the same
+ * neuron-equivalents as CLEF_MODEL_NEURONS_PER_MTOK ($0.10 per million input
+ * tokens = 9091 per million); ~39 per question, so 40000 ≈ 1,000 questions,
+ * ≈ $0.44 a day. Over the limit, or out of credit, clef-flash answers.
  */
-const CLEF_ADMIN_DAY_NEURONS: Record<string, number> = { "2026-12-17": 36000 };
+const DEFAULT_GEMINI_DAILY_UNITS = 40000;
+const DEFAULT_GEMINI_ADMIN_DAILY_UNITS = 20000;
+const DEFAULT_DECIDER = "gemini-decision-2";
+/**
+ * One-off higher admin limits for measurement days (UTC dates). None now;
+ * add a dated entry for a measurement that needs more.
+ */
+const CLEF_ADMIN_DAY_NEURONS: Record<string, number> = {};
 const CENTI = 100;
 /** /admin/decide calls per UTC day (eval-clef measurements; ~2.3K tokens each). */
 const DEFAULT_DECIDE_ADMIN_DAILY_LIMIT = 300;
@@ -602,10 +615,29 @@ export default {
             : undefined
           : decide
         : undefined;
+    // Default ranking: Gemini Decision 2 with its own daily limit, clef-flash when
+    // it fails. Not when an admin measurement names a model (?clef=, ?pair=).
+    const geminiDefault =
+      !asked && !paired && single && env.GEMINI_API_KEY && (env.DECIDER ?? DEFAULT_DECIDER) === "gemini-decision-2";
+    const geminiLimit = admin
+      ? Number(env.GEMINI_ADMIN_DAILY_UNITS ?? DEFAULT_GEMINI_ADMIN_DAILY_UNITS)
+      : Number(env.GEMINI_DAILY_UNITS ?? DEFAULT_GEMINI_DAILY_UNITS);
     const rerank =
       single && pairDecide
         ? pairReranker(single, limitedReranker(clefReranker(pairDecide, paired), env.DB, clefLimit, counterKey, meter, paired), pairMode)
-        : single;
+        : geminiDefault && geminiLimit > 0
+          ? fallbackReranker(
+              limitedReranker(
+                clefReranker(geminiDecide(env.GEMINI_API_KEY!), "gemini-decision-2"),
+                env.DB,
+                geminiLimit,
+                admin ? "gemini-admin-cn" : "gemini-cn",
+                meter,
+                "gemini-decision-2",
+              ),
+              single,
+            )
+          : single;
     const rewriteLimit = admin
       ? Number(env.REWRITE_ADMIN_DAILY_LIMIT ?? DEFAULT_REWRITE_ADMIN_DAILY_LIMIT)
       : Number(env.REWRITE_DAILY_LIMIT ?? DEFAULT_REWRITE_DAILY_LIMIT);

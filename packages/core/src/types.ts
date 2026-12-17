@@ -310,6 +310,8 @@ export interface AnswerResponse {
     /** pair=: the two decision models chose different first candidates (here or in the focus step). */
     disagree?: boolean;
     second?: { model: string; top?: number; error?: string };
+    /** The default model (Gemini Decision 2) failed and clef-flash answered instead. */
+    fallback_from?: { model: string; error: string };
     candidates?: number;
     passages_per_document?: number;
     /** Focus step: Clef asked again among more articles of its chosen statute. */
