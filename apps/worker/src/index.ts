@@ -636,6 +636,9 @@ export default {
                 "gemini-decision-2",
               ),
               single,
+              // Counted per day (gemini-fallback-unavailable / -daily_limit); the
+              // gemini-watch workflow fails when Gemini keeps failing (credit out).
+              (reason) => takeDaily(env.DB, `gemini-fallback-${reason}`, Number.MAX_SAFE_INTEGER),
             )
           : single;
     const rewriteLimit = admin

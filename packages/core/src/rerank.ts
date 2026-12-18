@@ -310,10 +310,20 @@ export function pairReranker(first: Reranker, second: Reranker, mode: "agree" | 
  * Decision 2 out of credit, over its own daily limit, a timeout): the answer
  * then carries fallback_from. Yes/no questions (ask) the same way.
  */
-export function fallbackReranker(first: Reranker, backup: Reranker): Reranker {
+export function fallbackReranker(
+  first: Reranker,
+  backup: Reranker,
+  onFallback?: (reason: "daily_limit" | "unavailable", message: string) => unknown,
+): Reranker {
   const why = (error: unknown) => (error instanceof RerankLimitError ? "daily_limit" : "unavailable");
-  const note = (error: unknown) => {
-    console.warn(`${first.model ?? "first reranker"} failed, using ${backup.model ?? "backup"}:`, error instanceof Error ? error.message : error);
+  const note = async (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`${first.model ?? "first reranker"} failed, using ${backup.model ?? "backup"}:`, message);
+    try {
+      await onFallback?.(why(error), message);
+    } catch {
+      // counting must never break an answer
+    }
   };
   return {
     model: first.model,
@@ -321,7 +331,7 @@ export function fallbackReranker(first: Reranker, backup: Reranker): Reranker {
       try {
         return await first.rerank(question, candidates, options);
       } catch (error) {
-        note(error);
+        await note(error);
         const answer = await backup.rerank(question, candidates, options);
         return { ...answer, fallback_from: { model: first.model ?? "?", error: why(error) } };
       }
@@ -332,7 +342,7 @@ export function fallbackReranker(first: Reranker, backup: Reranker): Reranker {
             try {
               return await first.ask!(state, questions);
             } catch (error) {
-              note(error);
+              await note(error);
               return backup.ask!(state, questions);
             }
           },

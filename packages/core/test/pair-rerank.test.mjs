@@ -45,3 +45,16 @@ test("fallbackReranker uses the backup only when the first fails, and says so", 
   assert.equal(capped.fallback_from.error, "daily_limit");
   await assert.rejects(fallbackReranker(failing("g"), failing("c")).rerank("q", []), /402/);
 });
+
+test("fallbackReranker reports each fallback and survives a failing counter", async () => {
+  const { fallbackReranker } = await import("../.test-build/rerank.js");
+  const seen = [];
+  const r = await fallbackReranker(failing("g"), fixed("c", [0.2, 0.8]), (reason, message) => seen.push([reason, message])).rerank("q", []);
+  assert.equal(r.model, "c");
+  assert.deepEqual(seen, [["unavailable", "402"]]);
+  const ok = await fallbackReranker(failing("g"), fixed("c", [0.2, 0.8]), () => { throw new Error("D1 down"); }).rerank("q", []);
+  assert.equal(ok.model, "c");
+  const none = [];
+  await fallbackReranker(fixed("g", [0.9, 0.1]), fixed("c", [0.2, 0.8]), () => none.push(1)).rerank("q", []);
+  assert.equal(none.length, 0);
+});
