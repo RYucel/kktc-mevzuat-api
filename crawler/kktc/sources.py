@@ -444,7 +444,11 @@ def _write_text_cache(url: str, payload: dict[str, Any]) -> None:
 #      numbers in the text 2427 -> 268, bare "N/YYYY" not followed by "sayılı"
 #      17096 -> 4146 (the rest are real references and the 29 PDFs that keep
 #      version 3's text).
-EXTRACTOR_VERSION = 4
+#   5: the .doc -> PDF conversion uses a LibreOffice profile of its own and is
+#      tried twice. In the version 4 refresh it failed silently for about 96
+#      laws on the CI runner, which fell back to the soffice txt (fewer
+#      articles; yasa-11-1970: 2 articles instead of 6).
+EXTRACTOR_VERSION = 5
 
 
 def _pdftotext_layout(pdf: bytes) -> str:
@@ -485,14 +489,21 @@ def _doc_to_pdf(data: bytes, suffix: str) -> bytes:
     with tempfile.TemporaryDirectory() as tmp:
         src = _Path(tmp) / f"input{suffix}"
         src.write_bytes(data)
-        try:
-            subprocess.run([binary, "--headless", "--convert-to", "pdf", "--outdir", tmp, str(src)],
-                           check=True, capture_output=True, timeout=300)
-        except Exception as exc:  # pragma: no cover
-            log.debug("soffice -> pdf failed: %s", exc)
-            return b""
         out = _Path(tmp) / "input.pdf"
-        return out.read_bytes() if out.exists() else b""
+        # A profile of its own: the default one can still be locked by the
+        # soffice that just made the txt, and then the conversion fails
+        # silently (96 laws lost their layout text in the 18 Dec 2026 refresh).
+        profile = (_Path(tmp) / "profile").as_uri()
+        for attempt in (1, 2):
+            try:
+                subprocess.run([binary, f"-env:UserInstallation={profile}", "--headless", "--convert-to", "pdf",
+                                "--outdir", tmp, str(src)], check=True, capture_output=True, timeout=300)
+            except Exception as exc:  # pragma: no cover
+                log.warning("soffice -> pdf failed (attempt %d): %s", attempt, exc)
+            if out.exists() and out.stat().st_size:
+                return out.read_bytes()
+        log.warning("soffice -> pdf gave no PDF; keeping the soffice text")
+        return b""
 
 
 def article_numbers(text: str) -> set[int]:
