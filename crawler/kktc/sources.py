@@ -435,7 +435,16 @@ def _write_text_cache(url: str, payload: dict[str, Any]) -> None:
 #      m.43 and Fasıl 171 m.44 disappeared, leaving every regulation made under
 #      them pointing at a missing article. On the 157 + 60 measured documents:
 #      articles 5025 -> 5111, documents losing their last article 10 -> 5.
-EXTRACTOR_VERSION = 3
+#   4: for a PDF with a margin column (the Merkezi Mevzuat Dairesi consolidated
+#      texts), the body text without it (margin.py): amendment numbers out of
+#      the sentences, side headings in front of the article, header and footer
+#      dropped; used unless its article split has more gaps than version 3's
+#      choice. On the 327 mevzuat.gov.ct.tr PDFs (18 Dec 2026): 292 use it,
+#      articles 9711 -> 9718, footer lines 7665 -> 963, margin amendment
+#      numbers in the text 2427 -> 268, bare "N/YYYY" not followed by "sayılı"
+#      17096 -> 4146 (the rest are real references and the 29 PDFs that keep
+#      version 3's text).
+EXTRACTOR_VERSION = 4
 
 
 def _pdftotext_layout(pdf: bytes) -> str:
@@ -532,6 +541,34 @@ def _choose(payload: dict[str, Any], alternatives: list[tuple[str, str]]) -> dic
     return payload
 
 
+def _prefer_margin_split(payload: dict[str, Any], data: bytes) -> dict[str, Any]:
+    """The text without the margin column (extractor 4), unless the PDF has no
+    margin column or that text splits into articles with more gaps."""
+    from .margin import split_pdf
+
+    try:
+        split = split_pdf(data)
+    except Exception as exc:  # pragma: no cover - depends on PDFs
+        log.debug("margin split failed: %s", exc)
+        return payload
+    if split.body_start is None:
+        return payload
+    text = clean_pdf_pages(split.pages)
+    current = payload.get("text") or ""
+    nums_new, nums_old = article_numbers(text), article_numbers(current)
+    upto = max([max(n) for n in (nums_new, nums_old) if n] or [0])
+
+    def q(nums: set[int]) -> tuple[int, int]:
+        return (10**6, 0) if not nums else (len(set(range(1, max(upto, max(nums)) + 1)) - nums), -len(nums))
+
+    quality = dict(payload.get("quality") or {})
+    quality["pdftotext-bbox-margin"] = list(q(nums_new))
+    payload = dict(payload, quality=quality, margin={"body_start": split.body_start, "lines": len(split.margin)})
+    if q(nums_new) <= q(nums_old):
+        payload.update(method="pdftotext-bbox-margin", text=text, status="full" if len(text) >= 300 else payload.get("status"))
+    return payload
+
+
 def extract_document_text(url: str, data: bytes, *, articles: bool = False) -> dict[str, Any]:
     """Extract text from PDF/DOCX/DOC bytes. Returns a cache payload.
 
@@ -544,6 +581,7 @@ def extract_document_text(url: str, data: bytes, *, articles: bool = False) -> d
         lower = urllib.parse.urlparse(url).path.lower()
         if lower.endswith(".pdf") or data[:4] == b"%PDF":
             payload = _choose(payload, [("pdftotext-layout", _pdftotext_layout(data))])
+            payload = _prefer_margin_split(payload, data)
         elif lower.endswith(".doc") or lower.endswith(".rtf"):
             pdf = _doc_to_pdf(data, ".rtf" if lower.endswith(".rtf") else ".doc")
             payload = _choose(payload, [("soffice-pdftotext-layout", _pdftotext_layout(pdf) if pdf else "")])
