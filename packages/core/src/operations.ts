@@ -1031,7 +1031,7 @@ export async function answerQuestion(
       if (laws.length === 2) break;
     }
     const first = candidates[0].result;
-    if (laws[0]?.id === first.id && none < (probs[0] ?? 0)) {
+    if (laws[0]?.id === first.id && (none < (probs[0] ?? 0) || params.focus_any === true)) {
       const second = laws[1];
       const both =
         !!second &&
