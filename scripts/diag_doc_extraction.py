@@ -14,6 +14,9 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "crawler"))
 
 from kktc.config import MAHKEMELER_BASE  # type: ignore[attr-defined]
 from kktc.http import MahkemelerClient
