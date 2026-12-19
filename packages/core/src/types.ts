@@ -86,6 +86,13 @@ export interface SearchParams {
   focus?: number;
   /** /v1/answer: when Clef is not sure of the statute, focus on the two leading ones (default false; measured worse). */
   focus_two?: boolean;
+  /**
+   * /v1/answer: run the focus step whenever the top candidate's statute leads,
+   * even when Clef's "none of these" outweighs its top article (default false).
+   * Trial after extractor 4 (19 Dec 2026): the right statute led but the right
+   * article was not among its first-step passages, so no focus ran.
+   */
+  focus_any?: boolean;
   /** /v1/answer: show Clef the part of each article that matches the question (default true). */
   window?: boolean;
   /**
