@@ -1,0 +1,46 @@
+name: Diagnose .doc extraction
+
+# Compares the .doc -> PDF -> pdftotext -layout path on the current runner
+# image with and without an explicit font set (see scripts/diag_doc_extraction.py).
+# Runs on pull requests that touch it, so a fix can be checked before a refresh.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/diag-doc.yml"
+      - "scripts/diag_doc_extraction.py"
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        fonts: ["as-data-yml", "explicit"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r crawler/requirements.txt
+      - name: Install LibreOffice and poppler (as data.yml)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-writer-nogui poppler-utils
+      - name: Install fonts
+        if: matrix.fonts == 'explicit'
+        run: sudo apt-get install -y -qq --no-install-recommends fonts-liberation fonts-dejavu-core fonts-crosextra-carlito fonts-crosextra-caladea
+      - name: Image and fonts
+        run: |
+          grep PRETTY_NAME /etc/os-release
+          echo "ImageVersion=$ImageVersion"
+          fc-list | wc -l
+          dpkg -l | grep -E '^ii +fonts-' | awk '{print $2, $3}'
+      - name: Extract
+        working-directory: crawler
+        run: python ../scripts/diag_doc_extraction.py
