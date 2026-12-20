@@ -611,10 +611,13 @@ def extract_document_text(url: str, data: bytes, *, articles: bool = False) -> d
 # The Merkezi Mevzuat Dairesi page footer as the text extractors leave it when
 # the margin split is not used (pypdf, pdftotext -layout) or in copies of those
 # PDFs elsewhere: "14 Merkezi Mevzuat Dairesi https://mevzuat.gov.ct.tr/ Tel:
-# 227 17 01", on a line of its own or run into a sentence of the body. The
-# office name followed by its address never occurs as legal text.
+# 227 17 01", on a line of its own or ending a line of the body. The office
+# name followed by its address never occurs as legal text. A footer followed
+# by more text on its line stays: that text can be a margin heading the
+# article splitter reads ("… Tel: 227 17 01 Geçici Madde" in the TCM Temel
+# Kurallar: alone on its line it cost 18 of 20 articles).
 _MMD_FOOTER = re.compile(
-    r"[ \t]*(?:\b\d{1,4}[ \t]+)?Merkezi Mevzuat Dairesi\s+https?://mevzuat\.gov\.ct\.tr/?(?:[ \t]+Tel:?[ \t]*227[ \t]*17[ \t]*01)?[ \t]*"
+    r"[ \t]*(?:\b\d{1,4}[ \t]+)?Merkezi Mevzuat Dairesi\s+https?://mevzuat\.gov\.ct\.tr/?(?:[ \t]+Tel:?[ \t]*227[ \t]*17[ \t]*01)?[ \t]*(?=\n|$)"
 )
 
 

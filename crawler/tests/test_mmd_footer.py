@@ -19,3 +19,8 @@ def test_footer_with_telephone() -> None:
 def test_the_office_named_in_the_text_stays() -> None:
     text = "Bu Tüzük, Merkezi Mevzuat Dairesi tarafından yayımlanır. 41/2015 sayılı Yasa"
     assert strip_mmd_footer(text) == text
+
+
+def test_footer_followed_by_a_heading_stays() -> None:
+    text = "yürürlükte kalır.\n\nMerkezi Mevzuat Dairesi https://mevzuat.gov.ct.tr Tel: 227 17 01 Geçici Madde\n\nMadde 20 Genel"
+    assert strip_mmd_footer(text) == text
