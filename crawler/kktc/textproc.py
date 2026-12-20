@@ -110,6 +110,28 @@ _FOOTNOTE_NUM_RE = re.compile(
 _BARE_NUM_RE = re.compile(
     r"(?m)^[ \t]*(?P<num>\d{1,4})(?P<suf>[A-Z])?\.[ \t]*(?:\n[ \t]*)+(?=[A-ZÇĞİÖŞÜ(])"
 )
+# KGTY-era .doc laws (1964-1974) are tables of heading, number and text; as
+# text the number stands without a full stop at the start of its line (alone
+# or before the body), under its heading: "Kuralın Kapsamı;\n3\nBu Kuralın
+# kapsamına;", "Tefsir\n2 Bu Yasada ..." once the margin note is moved away
+# (14/1970, 16/1970 lost most articles). Only with a heading above it (an
+# amendment note may sit in between: "Tefsir\n3.5/1974\n2\n"), since a bare
+# number is otherwise a page number or a table cell.
+_BARE_NODOT_NUM_RE = re.compile(
+    r"(?m)^[ \t]*(?P<num>\d{1,3})(?P<suf>[A-Z])?(?:[ \t]*\n[ \t]*|[ \t]+)(?=[A-ZÇĞİÖŞÜ(\"“])"
+)
+# The same once the cells are joined on one line (as the stored texts have it):
+# "Kuralın Kapsamı; 3 Bu Kuralın kapsamına;".
+_TITLE_NODOT_NUM_RE = re.compile(
+    r"(?m)^[ \t]*(?P<title>[A-ZÇĞİÖŞÜa-zçğıöşü“\"][^\n\d]{0,70}?)[;:]?[ \t]+(?P<num>\d{1,3})(?P<suf>[A-Z])?[ \t]+(?=[A-ZÇĞİÖŞÜ(“\"])"
+)
+# ... or with the amendment note in front of the number on the body's line:
+# "Tefsir\n3.5/1974 2 Bu Yasada ..." (16/1970).
+_AMEND_NODOT_NUM_RE = re.compile(
+    r"(?m)^[ \t]*\d{1,3}\.\/?\d{1,4}/\d{4}[ \t]+(?P<num>\d{1,3})(?P<suf>[A-Z])?[ \t]+(?=[A-ZÇĞİÖŞÜ(“\"])"
+)
+_KGTY_RE = re.compile(r"Geçici Türk Yönetimi|K\.?[ \t]?[GĠ]\.?[ \t]?T\.?[ \t]?Y\.")
+_MARGIN_NOTE_LINE_RE = re.compile(r"^[ \t]*\[?[0-9A-Z.,() ]*\d{1,4}/\d{4}[\];,. ]*$")
 # Margin notes (the laws an article cites or was amended by) printed on the
 # article's own line, before its number; with or without a heading:
 #   "İndirim, İstisna ... Teşvikler 24/1982 11/1985 ... 21/1995 9.\n\n(1) ..."
@@ -848,6 +870,74 @@ def _article_candidates(text: str) -> list[dict]:
             title = prev_line
             line_start = prev_start
         add(line_start, int(m.group("num")), m.group("suf") or "", title, 2)
+
+    # Only in KGTY-era texts: elsewhere a heading-like line followed by a
+    # number is a table row or a reference, and the rule cost 146 articles in
+    # 89 documents for 78 gained (history.db, 20 Dec 2026).
+    kgty = bool(_KGTY_RE.search(text[:3000]))
+    for m in (_BARE_NODOT_NUM_RE.finditer(text) if kgty else ()):
+        before = text[: m.start()].rstrip("\n")
+        prev_start = before.rfind("\n") + 1
+        prev_line = before[prev_start:]
+        if _MARGIN_NOTE_LINE_RE.match(prev_line):
+            before = before[:prev_start].rstrip("\n")
+            prev_start = before.rfind("\n") + 1
+            prev_line = before[prev_start:]
+        heading = prev_line.strip().rstrip(";:")
+        if not heading or not _looks_like_title(heading) or len(heading.split()) > 7:
+            continue
+        add(prev_start, int(m.group("num")), m.group("suf") or "", heading, 4)
+
+    for m in (_TITLE_NODOT_NUM_RE.finditer(text) if kgty else ()):
+        # A long heading wraps over short lines above the number's line:
+        # "Yasa kapsamına\ngiren şahısların tabi\ntutulacağı\nhükümler 4 Bu Yasa ..."
+        pos = m.start("title")
+        parts = [(pos, m.group("title").strip())]
+        while len(" ".join(p for _, p in parts).split()) < 12:
+            before = text[:pos].rstrip(" \t")
+            if not before.endswith("\n") or before.endswith("\n\n"):
+                break
+            prev_start = before[:-1].rfind("\n") + 1
+            prev = before[prev_start:-1].strip()
+            if not prev or len(prev.split()) > 4 or prev[-1] in ".;:,)" or re.search(r"\d", prev):
+                break
+            parts.insert(0, (prev_start, prev))
+            pos = prev_start
+        # The heading starts at its first capitalised fragment; a lowercase line
+        # above it ends the previous article ("girerler").
+        while len(parts) > 1 and not parts[0][1][:1].isupper():
+            parts.pop(0)
+        pos = parts[0][0]
+        heading = " ".join(p for _, p in parts).rstrip(";:")
+        if not heading[:1].isupper() or not _looks_like_title(heading) or len(heading.split()) > 12:
+            continue
+        add(pos, int(m.group("num")), m.group("suf") or "", heading, 4)
+
+    for m in (_AMEND_NODOT_NUM_RE.finditer(text) if kgty else ()):
+        lines_above: list[tuple[int, str]] = []
+        cursor = m.start()
+        blank = 0
+        while len(lines_above) < 3 and cursor > 0:
+            prev_end = cursor - 1
+            prev_start = text.rfind("\n", 0, prev_end) + 1
+            prev = text[prev_start:prev_end].strip()
+            cursor = prev_start
+            if not prev:
+                blank += 1
+                if blank > 1 or lines_above:
+                    break
+                continue
+            if len(prev.split()) > 6 or prev[-1] in ".;:,)" or re.search(r"\d", prev):
+                break
+            lines_above.insert(0, (prev_start, prev))
+        while len(lines_above) > 1 and not lines_above[0][1][:1].isupper():
+            lines_above.pop(0)
+        if not lines_above:
+            continue
+        heading = " ".join(p for _, p in lines_above)
+        if not heading[:1].isupper() or not _looks_like_title(heading) or len(heading.split()) > 12:
+            continue
+        add(lines_above[0][0], int(m.group("num")), m.group("suf") or "", heading, 4)
 
     return sorted(found.values(), key=lambda c: c["pos"])
 
