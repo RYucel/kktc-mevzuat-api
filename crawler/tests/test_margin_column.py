@@ -106,3 +106,15 @@ def test_no_margin_column_gives_none() -> None:
     split = split_pages([p])
     assert split.body_start is None
     assert split.pages[0].split("\n")[0] == "Satır 0 sol kenardan başlayan düz metin"
+
+
+def test_footer_with_page_number_on_a_letter_page() -> None:
+    """yasa-23-2016: the footer sits at y=692 of 792, above BOTTOM_BAND, as "14 Merkezi Mevzuat Dairesi"."""
+    rows = [row(60 + 14 * i, (71, f"{i + 2}.{i + 10}/2001"), (161, f"{i + 1}."), (220, f"metin {i}")) for i in range(6)]
+    p = Page(612.0, 792.0, [w for r in rows for w in r]
+             + row(691.6, (312.8, "14 Merkezi Mevzuat Dairesi"))
+             + row(701.3, (450.3, "https://mevzuat.gov.ct.tr/"))
+             + row(711.6, (487.3, "Tel: 227 17 01")))
+    text = split_pages([p] * 3).pages[0]
+    assert "Merkezi Mevzuat" not in text and "https://" not in text and "Tel:" not in text
+    assert "6. metin 5" in text

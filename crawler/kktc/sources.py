@@ -448,7 +448,10 @@ def _write_text_cache(url: str, payload: dict[str, Any]) -> None:
 #      tried twice. In the version 4 refresh it failed silently for about 96
 #      laws on the CI runner, which fell back to the soffice txt (fewer
 #      articles; yasa-11-1970: 2 articles instead of 6).
-EXTRACTOR_VERSION = 5
+#   6: footer lines with their page number ("14 Merkezi Mevzuat Dairesi") are
+#      dropped anywhere in the lowest quarter of a page; on letter-size PDFs
+#      they sat above the bottom band and stayed in about 1190 chunks.
+EXTRACTOR_VERSION = 6
 
 
 def _pdftotext_layout(pdf: bytes) -> str:
