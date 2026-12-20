@@ -110,6 +110,16 @@ _FOOTNOTE_NUM_RE = re.compile(
 _BARE_NUM_RE = re.compile(
     r"(?m)^[ \t]*(?P<num>\d{1,4})(?P<suf>[A-Z])?\.[ \t]*(?:\n[ \t]*)+(?=[A-ZÇĞİÖŞÜ(])"
 )
+# KGTY-era .doc laws (1964-1974) are tables of heading, number and text; as
+# text the number stands alone on its line without a full stop, under its
+# heading and over the body: "Kuralın Kapsamı;\n3\nBu Kuralın kapsamına;"
+# (14/1970, 16/1970 lost most articles). Only with a heading above it (an
+# amendment note may sit in between: "Tefsir\n3.5/1974\n2\n"), since a bare
+# number is otherwise a page number or a table cell.
+_BARE_NODOT_NUM_RE = re.compile(
+    r"(?m)^[ \t]*(?P<num>\d{1,3})(?P<suf>[A-Z])?[ \t]*\n(?=[ \t]*[A-ZÇĞİÖŞÜ(\"“])"
+)
+_MARGIN_NOTE_LINE_RE = re.compile(r"^[ \t]*\[?[0-9A-Z.,() ]*\d{1,4}/\d{4}[\];,. ]*$")
 # Margin notes (the laws an article cites or was amended by) printed on the
 # article's own line, before its number; with or without a heading:
 #   "İndirim, İstisna ... Teşvikler 24/1982 11/1985 ... 21/1995 9.\n\n(1) ..."
@@ -848,6 +858,19 @@ def _article_candidates(text: str) -> list[dict]:
             title = prev_line
             line_start = prev_start
         add(line_start, int(m.group("num")), m.group("suf") or "", title, 2)
+
+    for m in _BARE_NODOT_NUM_RE.finditer(text):
+        before = text[: m.start()].rstrip("\n")
+        prev_start = before.rfind("\n") + 1
+        prev_line = before[prev_start:]
+        if _MARGIN_NOTE_LINE_RE.match(prev_line):
+            before = before[:prev_start].rstrip("\n")
+            prev_start = before.rfind("\n") + 1
+            prev_line = before[prev_start:]
+        heading = prev_line.strip().rstrip(";:")
+        if not heading or not _looks_like_title(heading) or len(heading.split()) > 7:
+            continue
+        add(prev_start, int(m.group("num")), m.group("suf") or "", heading, 4)
 
     return sorted(found.values(), key=lambda c: c["pos"])
 
