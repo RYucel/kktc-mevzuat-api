@@ -111,13 +111,14 @@ _BARE_NUM_RE = re.compile(
     r"(?m)^[ \t]*(?P<num>\d{1,4})(?P<suf>[A-Z])?\.[ \t]*(?:\n[ \t]*)+(?=[A-ZÇĞİÖŞÜ(])"
 )
 # KGTY-era .doc laws (1964-1974) are tables of heading, number and text; as
-# text the number stands alone on its line without a full stop, under its
-# heading and over the body: "Kuralın Kapsamı;\n3\nBu Kuralın kapsamına;"
+# text the number stands without a full stop at the start of its line (alone
+# or before the body), under its heading: "Kuralın Kapsamı;\n3\nBu Kuralın
+# kapsamına;", "Tefsir\n2 Bu Yasada ..." once the margin note is moved away
 # (14/1970, 16/1970 lost most articles). Only with a heading above it (an
 # amendment note may sit in between: "Tefsir\n3.5/1974\n2\n"), since a bare
 # number is otherwise a page number or a table cell.
 _BARE_NODOT_NUM_RE = re.compile(
-    r"(?m)^[ \t]*(?P<num>\d{1,3})(?P<suf>[A-Z])?[ \t]*\n(?=[ \t]*[A-ZÇĞİÖŞÜ(\"“])"
+    r"(?m)^[ \t]*(?P<num>\d{1,3})(?P<suf>[A-Z])?(?:[ \t]*\n[ \t]*|[ \t]+)(?=[A-ZÇĞİÖŞÜ(\"“])"
 )
 # The same once the cells are joined on one line (as the stored texts have it):
 # "Kuralın Kapsamı; 3 Bu Kuralın kapsamına;".
