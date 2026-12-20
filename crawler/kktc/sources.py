@@ -622,9 +622,16 @@ _MMD_FOOTER = re.compile(
 
 
 def strip_mmd_footer(text: str) -> str:
-    """Remove the page footer; a footer alone on its line leaves no empty line behind."""
+    """Remove the page footer; a footer alone on its line leaves no empty line behind.
+
+    The head of the text (first 300 characters) is left alone: the article
+    splitter's table-of-contents test reads the first lines, and without the
+    first page's footer the TCM Temel Kurallar lost 18 of its 20 articles.
+    """
+    head, text = text[:300], text[300:]
     text = re.sub(r"(?m)^" + _MMD_FOOTER.pattern + r"\n?", "", text)
     text = _MMD_FOOTER.sub(" ", text)
+    text = head + text
     text = re.sub(r"[ \t]+\n", "\n", text)
     return re.sub(r"\n{3,}", "\n\n", text)
 
