@@ -122,7 +122,7 @@ _BARE_NODOT_NUM_RE = re.compile(
 # The same once the cells are joined on one line (as the stored texts have it):
 # "Kuralın Kapsamı; 3 Bu Kuralın kapsamına;".
 _TITLE_NODOT_NUM_RE = re.compile(
-    r"(?m)^[ \t]*(?P<title>[A-ZÇĞİÖŞÜ“\"][^\n\d]{1,70}?)[;:]?[ \t]+(?P<num>\d{1,3})(?P<suf>[A-Z])?[ \t]+(?=[A-ZÇĞİÖŞÜ(“\"])"
+    r"(?m)^[ \t]*(?P<title>[A-ZÇĞİÖŞÜa-zçğıöşü“\"][^\n\d]{0,70}?)[;:]?[ \t]+(?P<num>\d{1,3})(?P<suf>[A-Z])?[ \t]+(?=[A-ZÇĞİÖŞÜ(“\"])"
 )
 _KGTY_RE = re.compile(r"Geçici Türk Yönetimi|K\.?[ \t]?[GĠ]\.?[ \t]?T\.?[ \t]?Y\.")
 _MARGIN_NOTE_LINE_RE = re.compile(r"^[ \t]*\[?[0-9A-Z.,() ]*\d{1,4}/\d{4}[\];,. ]*$")
@@ -883,10 +883,24 @@ def _article_candidates(text: str) -> list[dict]:
         add(prev_start, int(m.group("num")), m.group("suf") or "", heading, 4)
 
     for m in (_TITLE_NODOT_NUM_RE.finditer(text) if kgty else ()):
-        heading = m.group("title").strip().rstrip(";:")
-        if not _looks_like_title(heading) or len(heading.split()) > 7:
+        # A long heading wraps over short lines above the number's line:
+        # "Yasa kapsamına\ngiren şahısların tabi\ntutulacağı\nhükümler 4 Bu Yasa ..."
+        pos = m.start("title")
+        parts = [m.group("title").strip()]
+        while len(" ".join(parts).split()) < 12:
+            before = text[:pos].rstrip(" \t")
+            if not before.endswith("\n") or before.endswith("\n\n"):
+                break
+            prev_start = before[:-1].rfind("\n") + 1
+            prev = before[prev_start:-1].strip()
+            if not prev or len(prev.split()) > 4 or prev[-1] in ".;:,)" or re.search(r"\d", prev):
+                break
+            parts.insert(0, prev)
+            pos = prev_start
+        heading = " ".join(parts).rstrip(";:")
+        if not heading[:1].isupper() or not _looks_like_title(heading) or len(heading.split()) > 12:
             continue
-        add(m.start("title"), int(m.group("num")), m.group("suf") or "", heading, 4)
+        add(pos, int(m.group("num")), m.group("suf") or "", heading, 4)
 
     return sorted(found.values(), key=lambda c: c["pos"])
 
