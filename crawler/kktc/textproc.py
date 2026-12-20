@@ -124,6 +124,7 @@ _BARE_NODOT_NUM_RE = re.compile(
 _TITLE_NODOT_NUM_RE = re.compile(
     r"(?m)^[ \t]*(?P<title>[A-ZÇĞİÖŞÜ“\"][^\n\d]{1,70}?)[;:]?[ \t]+(?P<num>\d{1,3})(?P<suf>[A-Z])?[ \t]+(?=[A-ZÇĞİÖŞÜ(“\"])"
 )
+_KGTY_RE = re.compile(r"Geçici Türk Yönetimi|K\.?[ \t]?[GĠ]\.?[ \t]?T\.?[ \t]?Y\.")
 _MARGIN_NOTE_LINE_RE = re.compile(r"^[ \t]*\[?[0-9A-Z.,() ]*\d{1,4}/\d{4}[\];,. ]*$")
 # Margin notes (the laws an article cites or was amended by) printed on the
 # article's own line, before its number; with or without a heading:
@@ -864,7 +865,11 @@ def _article_candidates(text: str) -> list[dict]:
             line_start = prev_start
         add(line_start, int(m.group("num")), m.group("suf") or "", title, 2)
 
-    for m in _BARE_NODOT_NUM_RE.finditer(text):
+    # Only in KGTY-era texts: elsewhere a heading-like line followed by a
+    # number is a table row or a reference, and the rule cost 146 articles in
+    # 89 documents for 78 gained (history.db, 20 Dec 2026).
+    kgty = bool(_KGTY_RE.search(text[:3000]))
+    for m in (_BARE_NODOT_NUM_RE.finditer(text) if kgty else ()):
         before = text[: m.start()].rstrip("\n")
         prev_start = before.rfind("\n") + 1
         prev_line = before[prev_start:]
@@ -877,7 +882,7 @@ def _article_candidates(text: str) -> list[dict]:
             continue
         add(prev_start, int(m.group("num")), m.group("suf") or "", heading, 4)
 
-    for m in _TITLE_NODOT_NUM_RE.finditer(text):
+    for m in (_TITLE_NODOT_NUM_RE.finditer(text) if kgty else ()):
         heading = m.group("title").strip().rstrip(";:")
         if not _looks_like_title(heading) or len(heading.split()) > 7:
             continue
