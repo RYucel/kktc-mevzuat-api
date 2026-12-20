@@ -287,6 +287,7 @@ export function createApp({ store, runtime = "unknown", vectors, adminToken, dec
       lawpick_n: c.req.query("lawpick_n") ? intParam(c.req.query("lawpick_n"), "lawpick_n", 20, 5, 30) : undefined,
       focus_two: ["1", "true", "yes"].includes((c.req.query("focus2") ?? "").toLowerCase()),
       focus_any: !["0", "false", "no"].includes((c.req.query("focus_any") ?? "").toLowerCase()),
+      focus_none: !["0", "false", "no"].includes((c.req.query("focus_none") ?? "").toLowerCase()),
       stem: ["1", "true", "yes"].includes((c.req.query("stem") ?? "").toLowerCase()),
       window: !["0", "false", "no"].includes((c.req.query("window") ?? "").toLowerCase()),
       window_semantic: (c.req.query("window") ?? "").toLowerCase() === "semantic",

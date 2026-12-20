@@ -1238,6 +1238,21 @@ export async function answerQuestion(
     caps.push("unverified");
     confidence = "low";
   }
+  // The focus step asked again among the statute's articles and Clef found
+  // none of them answering ("none" at least the best article). Measured 19-20
+  // Dec 2026 (two runs of 214 questions): such answers were right 0 of 7 times
+  // at "high" or "medium" (Ceza m.205 for premeditated killing with p=0.81,
+  // focus none 0.86); at "low" 3 of 16.
+  const focusInfo = rerank?.focus;
+  if (
+    params.focus_none !== false &&
+    confidence !== "low" &&
+    focusInfo?.applied &&
+    (focusInfo.none_probability ?? 0) >= (focusInfo.top_probability ?? 1)
+  ) {
+    caps.push("focus_none");
+    confidence = "low";
+  }
   // "Türkiye'de bedelli askerlik ücreti" is not answered by a KKTC statute,
   // however well one matches (10 Nov: Askerlik Yasası m.17 with p=0.81).
   if (params.jurisdiction !== false && confidence !== "low" && foreignJurisdiction(params.q)) {
@@ -1746,6 +1761,7 @@ const CAP_LABELS: Record<ConfidenceCap, string> = {
   ocr_text: "metin taranmış PDF'ten OCR ile okundu; resmî PDF'le karşılaştırın",
   unreranked: "sıralama modeli şu an kullanılamadı; alıntının soruyu cevapladığı doğrulanmadı",
   models_disagree: "iki sıralama modeli farklı pasajı seçti",
+  focus_none: "yasanın maddeleri arasında yeniden sorulunca hiçbiri soruyu cevaplamadı",
 };
 
 export function answerMarkdown(response: AnswerResponse): string {
