@@ -451,7 +451,10 @@ def _write_text_cache(url: str, payload: dict[str, Any]) -> None:
 #   6: footer lines with their page number ("14 Merkezi Mevzuat Dairesi") are
 #      dropped anywhere in the lowest quarter of a page; on letter-size PDFs
 #      they sat above the bottom band and stayed in about 1190 chunks.
-EXTRACTOR_VERSION = 6
+#   7: the footer "N Merkezi Mevzuat Dairesi https://mevzuat.gov.ct.tr/" is
+#      also removed from texts without the margin split (pypdf, -layout,
+#      copies of the PDFs): 543 passages in 37 documents on 20 Dec 2026.
+EXTRACTOR_VERSION = 7
 
 
 def _pdftotext_layout(pdf: bytes) -> str:
@@ -599,8 +602,38 @@ def extract_document_text(url: str, data: bytes, *, articles: bool = False) -> d
         elif lower.endswith(".doc") or lower.endswith(".rtf"):
             pdf = _doc_to_pdf(data, ".rtf" if lower.endswith(".rtf") else ".doc")
             payload = _choose(payload, [("soffice-pdftotext-layout", _pdftotext_layout(pdf) if pdf else "")])
+        if payload.get("text"):
+            payload["text"] = strip_mmd_footer(payload["text"])
     payload["extractor"] = EXTRACTOR_VERSION
     return payload
+
+
+# The Merkezi Mevzuat Dairesi page footer as the text extractors leave it when
+# the margin split is not used (pypdf, pdftotext -layout) or in copies of those
+# PDFs elsewhere: "14 Merkezi Mevzuat Dairesi https://mevzuat.gov.ct.tr/ Tel:
+# 227 17 01", on a line of its own or ending a line of the body. The office
+# name followed by its address never occurs as legal text. A footer followed
+# by more text on its line stays: that text can be a margin heading the
+# article splitter reads ("… Tel: 227 17 01 Geçici Madde" in the TCM Temel
+# Kurallar: alone on its line it cost 18 of 20 articles).
+_MMD_FOOTER = re.compile(
+    r"[ \t]*(?:\b\d{1,4}[ \t]+)?Merkezi Mevzuat Dairesi\s+https?://mevzuat\.gov\.ct\.tr/?(?:[ \t]+Tel:?[ \t]*227[ \t]*17[ \t]*01)?[ \t]*(?=\n|$)"
+)
+
+
+def strip_mmd_footer(text: str) -> str:
+    """Remove the page footer; a footer alone on its line leaves no empty line behind.
+
+    The head of the text (first 300 characters) is left alone: the article
+    splitter's table-of-contents test reads the first lines, and without the
+    first page's footer the TCM Temel Kurallar lost 18 of its 20 articles.
+    """
+    head, text = text[:300], text[300:]
+    text = re.sub(r"(?m)^" + _MMD_FOOTER.pattern + r"\n?", "", text)
+    text = _MMD_FOOTER.sub(" ", text)
+    text = head + text
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    return re.sub(r"\n{3,}", "\n\n", text)
 
 
 def _extract_one(url: str, data: bytes) -> dict[str, Any]:
