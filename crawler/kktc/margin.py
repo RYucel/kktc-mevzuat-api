@@ -48,6 +48,13 @@ TOP_BAND, BOTTOM_BAND = 60.0, 70.0
 ARTNUM = re.compile(r"^(\d{1,3}[A-ZÇĞİÖŞÜ]?\.|\(\d{1,2}\)|Geçici|GEÇİCİ|Ek|EK)$")
 # Header, footer and page numbers of the Merkezi Mevzuat Dairesi PDFs.
 PAGE_FURNITURE = re.compile(r"^(Merkezi Mevzuat Dairesi|https?://mevzuat\.gov\.ct\.tr/?|Tel:? ?227 ?17 ?01.*|\d{1,4})$")
+# The footer lines themselves, page number included ("14 Merkezi Mevzuat
+# Dairesi"). On letter-size pages they sit about 100 points above the bottom
+# edge, outside BOTTOM_BAND (yasa-23-2016: y=692 of 792); these are dropped
+# anywhere in the lowest quarter of the page.
+FOOTER = re.compile(
+    r"^((\d{1,4}\s+)?Merkezi Mevzuat Dairesi(\s+\d{1,4})?|https?://mevzuat\.gov\.ct\.tr/?|Tel:? ?227 ?17 ?01.*)$"
+)
 # An amending act's number in the margin: "32.65/2026", "17(1).34/1989",
 # "[2/2012]", "6.A.E.929/2019", "R.G.12/2001". Only margin words are tested.
 AMEND = re.compile(r"^\[?[0-9A-ZÇĞİÖŞÜ().,\-]*\d{1,4}/\d{4}[.,;)\]]*$")
@@ -134,6 +141,8 @@ def _page_text(page: Page, start: float | None, margin: list[str]) -> str:
     for r in lines(page.words):
         text = " ".join(w.text for w in r).strip()
         if (r[0].y0 < TOP_BAND or r[0].y0 > page.height - BOTTOM_BAND) and PAGE_FURNITURE.match(text):
+            continue
+        if (r[0].y0 < TOP_BAND or r[0].y0 > page.height * 0.75) and FOOTER.match(text):
             continue
         keep, left = r, []
         if start is not None and not any(w.x0 < start - 2 < w.x1 for w in r):
