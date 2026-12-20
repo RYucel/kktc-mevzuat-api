@@ -119,6 +119,11 @@ _BARE_NUM_RE = re.compile(
 _BARE_NODOT_NUM_RE = re.compile(
     r"(?m)^[ \t]*(?P<num>\d{1,3})(?P<suf>[A-Z])?[ \t]*\n(?=[ \t]*[A-ZÇĞİÖŞÜ(\"“])"
 )
+# The same once the cells are joined on one line (as the stored texts have it):
+# "Kuralın Kapsamı; 3 Bu Kuralın kapsamına;".
+_TITLE_NODOT_NUM_RE = re.compile(
+    r"(?m)^[ \t]*(?P<title>[A-ZÇĞİÖŞÜ“\"][^\n\d]{1,70}?)[;:]?[ \t]+(?P<num>\d{1,3})(?P<suf>[A-Z])?[ \t]+(?=[A-ZÇĞİÖŞÜ(“\"])"
+)
 _MARGIN_NOTE_LINE_RE = re.compile(r"^[ \t]*\[?[0-9A-Z.,() ]*\d{1,4}/\d{4}[\];,. ]*$")
 # Margin notes (the laws an article cites or was amended by) printed on the
 # article's own line, before its number; with or without a heading:
@@ -871,6 +876,12 @@ def _article_candidates(text: str) -> list[dict]:
         if not heading or not _looks_like_title(heading) or len(heading.split()) > 7:
             continue
         add(prev_start, int(m.group("num")), m.group("suf") or "", heading, 4)
+
+    for m in _TITLE_NODOT_NUM_RE.finditer(text):
+        heading = m.group("title").strip().rstrip(";:")
+        if not _looks_like_title(heading) or len(heading.split()) > 7:
+            continue
+        add(m.start("title"), int(m.group("num")), m.group("suf") or "", heading, 4)
 
     return sorted(found.values(), key=lambda c: c["pos"])
 
