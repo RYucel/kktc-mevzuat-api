@@ -124,6 +124,11 @@ _BARE_NODOT_NUM_RE = re.compile(
 _TITLE_NODOT_NUM_RE = re.compile(
     r"(?m)^[ \t]*(?P<title>[A-ZÇĞİÖŞÜa-zçğıöşü“\"][^\n\d]{0,70}?)[;:]?[ \t]+(?P<num>\d{1,3})(?P<suf>[A-Z])?[ \t]+(?=[A-ZÇĞİÖŞÜ(“\"])"
 )
+# ... or with the amendment note in front of the number on the body's line:
+# "Tefsir\n3.5/1974 2 Bu Yasada ..." (16/1970).
+_AMEND_NODOT_NUM_RE = re.compile(
+    r"(?m)^[ \t]*\d{1,3}\.\/?\d{1,4}/\d{4}[ \t]+(?P<num>\d{1,3})(?P<suf>[A-Z])?[ \t]+(?=[A-ZÇĞİÖŞÜ(“\"])"
+)
 _KGTY_RE = re.compile(r"Geçici Türk Yönetimi|K\.?[ \t]?[GĠ]\.?[ \t]?T\.?[ \t]?Y\.")
 _MARGIN_NOTE_LINE_RE = re.compile(r"^[ \t]*\[?[0-9A-Z.,() ]*\d{1,4}/\d{4}[\];,. ]*$")
 # Margin notes (the laws an article cites or was amended by) printed on the
@@ -906,6 +911,32 @@ def _article_candidates(text: str) -> list[dict]:
         if not heading[:1].isupper() or not _looks_like_title(heading) or len(heading.split()) > 12:
             continue
         add(pos, int(m.group("num")), m.group("suf") or "", heading, 4)
+
+    for m in (_AMEND_NODOT_NUM_RE.finditer(text) if kgty else ()):
+        lines_above: list[tuple[int, str]] = []
+        cursor = m.start()
+        blank = 0
+        while len(lines_above) < 3 and cursor > 0:
+            prev_end = cursor - 1
+            prev_start = text.rfind("\n", 0, prev_end) + 1
+            prev = text[prev_start:prev_end].strip()
+            cursor = prev_start
+            if not prev:
+                blank += 1
+                if blank > 1 or lines_above:
+                    break
+                continue
+            if len(prev.split()) > 6 or prev[-1] in ".;:,)" or re.search(r"\d", prev):
+                break
+            lines_above.insert(0, (prev_start, prev))
+        while len(lines_above) > 1 and not lines_above[0][1][:1].isupper():
+            lines_above.pop(0)
+        if not lines_above:
+            continue
+        heading = " ".join(p for _, p in lines_above)
+        if not heading[:1].isupper() or not _looks_like_title(heading) or len(heading.split()) > 12:
+            continue
+        add(lines_above[0][0], int(m.group("num")), m.group("suf") or "", heading, 4)
 
     return sorted(found.values(), key=lambda c: c["pos"])
 
