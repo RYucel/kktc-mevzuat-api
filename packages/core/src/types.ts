@@ -88,9 +88,11 @@ export interface SearchParams {
   focus_two?: boolean;
   /**
    * /v1/answer: run the focus step whenever the top candidate's statute leads,
-   * even when Clef's "none of these" outweighs its top article (default false).
-   * Trial after extractor 4 (19 Dec 2026): the right statute led but the right
-   * article was not among its first-step passages, so no focus ran.
+   * even when Clef's "none of these" outweighs its top article (default true;
+   * focus_any=0 turns it off). Measured 20 Dec 2026, 214 questions, Gemini:
+   * right article first 149 -> 162, quote has the answer 113/175 -> 126/175,
+   * unanswerable abstained 23/24 -> 24/24, high and wrong 8/79 -> 9/79;
+   * 2.11 -> 2.48 decision calls a question.
    */
   focus_any?: boolean;
   /** /v1/answer: show Clef the part of each article that matches the question (default true). */
