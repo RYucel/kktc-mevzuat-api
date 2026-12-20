@@ -95,6 +95,8 @@ export interface SearchParams {
    * 2.11 -> 2.48 decision calls a question.
    */
   focus_any?: boolean;
+  /** /v1/answer: "low" when the focus step found none of the statute's articles answering (default true). */
+  focus_none?: boolean;
   /** /v1/answer: show Clef the part of each article that matches the question (default true). */
   window?: boolean;
   /**
@@ -490,7 +492,8 @@ export type ConfidenceCap =
   | "regulation_exists"
   | "ocr_text"
   | "unreranked"
-  | "models_disagree";
+  | "models_disagree"
+  | "focus_none";
 
 export interface QueryRewriteInfo {
   terms: string[];
