@@ -886,8 +886,8 @@ def _article_candidates(text: str) -> list[dict]:
         # A long heading wraps over short lines above the number's line:
         # "Yasa kapsamına\ngiren şahısların tabi\ntutulacağı\nhükümler 4 Bu Yasa ..."
         pos = m.start("title")
-        parts = [m.group("title").strip()]
-        while len(" ".join(parts).split()) < 12:
+        parts = [(pos, m.group("title").strip())]
+        while len(" ".join(p for _, p in parts).split()) < 12:
             before = text[:pos].rstrip(" \t")
             if not before.endswith("\n") or before.endswith("\n\n"):
                 break
@@ -895,9 +895,14 @@ def _article_candidates(text: str) -> list[dict]:
             prev = before[prev_start:-1].strip()
             if not prev or len(prev.split()) > 4 or prev[-1] in ".;:,)" or re.search(r"\d", prev):
                 break
-            parts.insert(0, prev)
+            parts.insert(0, (prev_start, prev))
             pos = prev_start
-        heading = " ".join(parts).rstrip(";:")
+        # The heading starts at its first capitalised fragment; a lowercase line
+        # above it ends the previous article ("girerler").
+        while len(parts) > 1 and not parts[0][1][:1].isupper():
+            parts.pop(0)
+        pos = parts[0][0]
+        heading = " ".join(p for _, p in parts).rstrip(";:")
         if not heading[:1].isupper() or not _looks_like_title(heading) or len(heading.split()) > 12:
             continue
         add(pos, int(m.group("num")), m.group("suf") or "", heading, 4)
