@@ -22,7 +22,7 @@ import { ANSWER_CANDIDATES, ANSWER_PASSAGES, CHILDREN_OPTIONS, LAW_PICK_OPTIONS,
 import { findTerms, TERM_HITS, type TermHit } from "./terms.js";
 import { categoryName } from "./categories.js";
 import { canonicalDocId, categoryDocuments, displayNames, documentCategories, isAmendment, legislationTitles, parentLaw, regulationsOf, STATUTE_ALIASES, supersededStatutes } from "./titles.js";
-import { resolveLawsDetailed, RewriteLimitError } from "./rewrite.js";
+import { resolveLawsDetailed, RewriteLimitError, titleMentions } from "./rewrite.js";
 import { reciprocalRankFusion, type SemanticHit, wantsSemantic } from "./semantic.js";
 import {
   baseArticleRef,
@@ -2063,7 +2063,7 @@ async function runRewrite(
     info.terms = rewrite.terms;
     info.laws = rewrite.laws;
     if (rewrite.cached) info.cached = true;
-    if (rewrite.laws.length) {
+    if (rewrite.laws.length || params.title_mentions) {
       // Resolve names to the consolidated copy, not a first-published duplicate.
       const superseded = params.dedupe !== false ? await supersededStatutes(store) : new Set<string>();
       const titles = (await legislationTitles(store))
@@ -2072,6 +2072,12 @@ async function runRewrite(
       const hits = resolveLawsDetailed(titles, rewrite.laws);
       info.documents = hits.map((hit) => hit.id);
       info.strong_documents = hits.filter((hit) => hit.strong).map((hit) => hit.id);
+      if (params.title_mentions) {
+        // Statutes the question names itself, after the rewrite's (see titleMentions).
+        info.mentioned = titleMentions(titles, params.q).filter((id) => !info.documents.includes(id));
+        info.documents.push(...info.mentioned);
+        info.strong_documents.push(...info.mentioned);
+      }
     }
     // With strong_laws, only names that match a title in full boost the search;
     // weak matches pushed unrelated statutes into the candidates (11 Nov 2026).
