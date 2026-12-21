@@ -20,6 +20,7 @@ from .config import DATA_DIR, DB_PATH, DIST_DIR, HISTORY_PATH, MAHKEMELER_BASE, 
 from .http import FetchError, HttpClient, MahkemelerClient
 from .sources import (
     ACTIVE_GOV_CATEGORIES,
+    article_numbers,
     _read_text_cache,
     attach_texts,
     crawl_gov,
@@ -188,17 +189,65 @@ def _ocr_content(doc: dict[str, Any], ocr_texts: dict[str, dict[str, Any]]) -> s
     return entry["text"]
 
 
+def article_gaps(text: str) -> tuple[int, int]:
+    """(article numbers missing between 1 and the highest found, articles found)."""
+    nums = {n for n in article_numbers(text) if 1 <= n <= 400}
+    if not nums:
+        return (0, 0)
+    return (max(nums) - len(nums), len(nums))
+
+
+def _better_ocr(doc: dict[str, Any], text: str, ocr_texts: dict[str, dict[str, Any]]) -> str:
+    """The OCR text instead of a scanned PDF's own text layer when it splits into
+    articles with fewer missing numbers (tuzuk-619-2006: the layer lost 11 of 35
+    article numbers). Legislation only; ties keep the PDF's own text."""
+    if (doc.get("type") or "yasa") not in ("yasa", "tuzuk") or not ocr_texts:
+        return text
+    entry = ocr.lookup(ocr_texts, doc)
+    if not entry:
+        return text
+    own, new = article_gaps(text), article_gaps(entry["text"])
+    if not new[1] or not (new[0] < own[0] and new[1] >= own[1]):
+        return text
+    previous = (doc.get("extra") or {}).get("extraction") or {}
+    _ocr_content(doc, ocr_texts)
+    doc["extra"]["extraction"].update(replaced=previous.get("method"), gaps_before=own[0], gaps_after=new[0])
+    return entry["text"]
+
+
+def ocr_targets(docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """mahkemeler PDFs whose own text misses article numbers: the scanned ones
+    with an OCR layer that did not read them. The Kaggle OCR run reads these too
+    (kaggle-ocr.yml); the build then keeps whichever text splits better."""
+    out = []
+    for doc in docs:
+        if (doc.get("type") or "") not in ("yasa", "tuzuk") or (doc.get("source") or "") != "mahkemeler":
+            continue
+        extraction = (doc.get("extra") or {}).get("extraction") or {}
+        if extraction.get("method") not in ("pypdf", "pdftotext-layout"):
+            continue
+        gaps, found = article_gaps(doc.get("content") or "")
+        if found >= 3 and gaps >= 2:
+            out.append({"doc_id": doc["_id"], "pdf_url": doc.get("pdf_url") or doc.get("url"), "gaps": gaps, "articles": found})
+    out.sort(key=lambda t: (-t["gaps"], t["doc_id"]))
+    return out
+
+
 def _merged_with_text(ocr_dir: Path | None = None) -> list[dict[str, Any]]:
     docs = merge_documents(_catalogs())
     ocr_texts = ocr.load(ocr_dir or ocr.OCR_DIR)
     if ocr_texts:
         log.info("ocr: %d documents with OCR text available", len(ocr_texts))
-    used_ocr = 0
+    used_ocr = replaced = 0
     for doc in docs:
         text = _content_for(doc)
         if not text and ocr_texts:
             text = _ocr_content(doc, ocr_texts)
             used_ocr += bool(text)
+        elif text and ocr_texts:
+            better = _better_ocr(doc, text, ocr_texts)
+            replaced += better is not text
+            text = better
         if text:
             doc["content"] = text
             if doc.get("type") != "karar":
@@ -206,7 +255,7 @@ def _merged_with_text(ocr_dir: Path | None = None) -> list[dict[str, Any]]:
                 if consolidation:
                     doc.setdefault("extra", {})["consolidation"] = consolidation
     if ocr_texts:
-        log.info("ocr: text from OCR for %d documents", used_ocr)
+        log.info("ocr: text from OCR for %d documents; OCR instead of the PDF's own text for %d", used_ocr, replaced)
     return docs
 
 
@@ -336,6 +385,13 @@ def cmd_ocr_fetch(args: argparse.Namespace) -> None:
     log.info("ocr: %d files from %s, %d documents with text", n, args.repo, len(texts))
 
 
+def cmd_ocr_targets(args: argparse.Namespace) -> None:
+    targets = ocr_targets(_merged_with_text())
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text(json.dumps({"targets": targets}, ensure_ascii=False, indent=1), encoding="utf-8")
+    log.info("ocr targets: %d documents, %d article numbers missing -> %s", len(targets), sum(t["gaps"] for t in targets), args.out)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="kktc",
@@ -440,6 +496,10 @@ def main(argv: list[str] | None = None) -> None:
     oc.add_argument("--repo", default=os.environ.get("HF_OCR_REPO", ocr.OCR_REPO))
     oc.add_argument("--dir", default=str(ocr.OCR_DIR))
     oc.set_defaults(func=cmd_ocr_fetch)
+
+    ot = sub.add_parser("ocr-targets", help="list scanned PDFs whose own text misses article numbers (for the Kaggle OCR run)")
+    ot.add_argument("--out", default=str(DATA_DIR / "ocr-targets.json"))
+    ot.set_defaults(func=cmd_ocr_targets)
 
     stats = sub.add_parser("stats", help="show index statistics")
     stats.add_argument("--db", default=str(DB_PATH))
