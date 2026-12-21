@@ -164,3 +164,39 @@ export function resolveLawsDetailed(
 export function resolveLaws(titles: { id: string; title: string }[], names: string[], perName = 1): string[] {
   return resolveLawsDetailed(titles, names, perName).map((hit) => hit.id);
 }
+
+/**
+ * Statutes the question names itself, independent of the LLM rewrite: every
+ * content word of the title starts a word of the question ("Haldeki …
+ * hakem heyetine" names "Hal Hakem Heyeti Tüzüğü"). The rewrite missed such
+ * names (gpt-oss-20b answered "Adli İşlemler Kanunu" for the Hal Hakem Heyeti
+ * question, 20 Dec 2026), and the statute never reached the candidates.
+ * One-word titles only for words of 6 letters or more ("Sayıştay Yasası"),
+ * so "Hal", "İş" or "Kira" alone name nothing. Longest titles first, at most
+ * `limit`; a title inside a longer hit is dropped ("Hal Yasası" under "Hal
+ * Hakem Heyeti Tüzüğü").
+ */
+export function titleMentions(titles: { id: string; title: string }[], question: string, limit = 2): string[] {
+  const qWords = words(question);
+  if (!qWords.length) return [];
+  const found: { id: string; n: number; words: string[] }[] = [];
+  for (const { id, title } of titles) {
+    if (/degisiklik/.test(foldTr(title))) continue;
+    const tWords = [...new Set(words(title))];
+    if (!tWords.length || tWords.length > 6) continue;
+    if (tWords.length === 1 && tWords[0].length < 6) continue;
+    const ok = tWords.every((w) => {
+      const stem = w.length <= 4 ? w : w.slice(0, Math.max(4, w.length - 2));
+      return qWords.some((q) => q.startsWith(stem));
+    });
+    if (ok) found.push({ id, n: tWords.length, words: tWords });
+  }
+  found.sort((a, b) => b.n - a.n);
+  const out: typeof found = [];
+  for (const hit of found) {
+    if (out.some((o) => hit.words.every((w) => o.words.includes(w)))) continue;
+    if (!out.some((o) => o.id === hit.id)) out.push(hit);
+    if (out.length >= limit) break;
+  }
+  return out.map((o) => o.id);
+}
