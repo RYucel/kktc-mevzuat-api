@@ -97,6 +97,13 @@ export interface SearchParams {
   focus_any?: boolean;
   /** /v1/answer: "low" when the focus step found none of the statute's articles answering (default true). */
   focus_none?: boolean;
+  /**
+   * /v1/answer: also boost statutes the question names itself (every word of
+   * the title starts a word of the question; see titleMentions). Default false
+   * until measured (21 Dec 2026: the Hal Hakem Heyeti Tüzüğü never reached the
+   * candidates because the rewrite named other laws).
+   */
+  title_mentions?: boolean;
   /** /v1/answer: show Clef the part of each article that matches the question (default true). */
   window?: boolean;
   /**
@@ -502,6 +509,8 @@ export interface QueryRewriteInfo {
   documents: string[];
   /** The documents whose title matches a name in full (the reliable ones). */
   strong_documents?: string[];
+  /** Statutes the question names itself (title_mentions). */
+  mentioned?: string[];
   /** Served from the rewrite cache (no LLM call). */
   cached?: boolean;
   error?: string;
