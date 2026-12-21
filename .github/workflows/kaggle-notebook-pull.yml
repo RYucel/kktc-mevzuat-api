@@ -1,0 +1,36 @@
+name: Kaggle notebook (oku)
+
+# Kaggle OCR notebook'unun (kaggle-ocr.yml'deki KERNEL) güncel kaynağını indirip
+# artifact olarak saklar; notebook'ta hiçbir şeyi değiştirmez. Notebook'u depodan
+# değiştirecek bir PR'dan önce mevcut kodu görmek için.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      KERNEL: stevevaiuscy/notebook8c1a285699
+    steps:
+      - name: Kaggle CLI
+        run: |
+          if [ -z "$KAGGLE_API_TOKEN" ]; then
+            echo "::error::KAGGLE_API_TOKEN secret'ı tanımlı değil"; exit 1
+          fi
+          pip install -q "kaggle>=1.8"
+      - name: Notebook'u indir
+        run: |
+          kaggle kernels pull "$KERNEL" -p nb -m
+          kaggle kernels status "$KERNEL" | tee nb/status.txt
+          ls -la nb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kaggle-notebook
+          path: nb/
+          retention-days: 7

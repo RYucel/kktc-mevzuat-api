@@ -173,6 +173,12 @@ jobs:
           cat ../dist/d1/summary.json >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
+      # Scanned PDFs whose own text layer misses article numbers; the Kaggle OCR
+      # run (kaggle-ocr.yml) reads them from the history release.
+      - name: OCR targets
+        working-directory: crawler
+        run: python -m kktc ocr-targets --out ../data/ocr-targets.json
+
       # Citations depend on the article split; this shows its health per run.
       - name: Article structure report
         continue-on-error: true
@@ -228,6 +234,7 @@ jobs:
               --notes "Mevzuat sürüm geçmişi. Veri yenileme iş akışı her çalıştırmada history.db dosyasını günceller; history-prev.db bir önceki kopyadır. Elle silmeyin."
           fi
           files=(data/history.db data/vector-units.jsonl.gz)
+          [[ -f data/ocr-targets.json ]] && files+=(data/ocr-targets.json)
           [[ -f data/vector-units-next.jsonl.gz ]] && files+=(data/vector-units-next.jsonl.gz)
           [[ -f data/history-prev.db ]] && files+=(data/history-prev.db)
           gh release upload history "${files[@]}" --clobber
