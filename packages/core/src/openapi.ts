@@ -268,15 +268,41 @@ export function openapiDocument(origin: string): Record<string, unknown> {
               name: "rerank",
               in: "query",
               description:
-                "Doğal dil sorularında ilk 10 aday Cloudflare Clef ile yeniden sıralanır ve güven Clef olasılığından gelir (rerank alanı). 0 ile kapatılır; kısa anahtar kelime aramalarında hiç kullanılmaz.",
+                "Doğal dil sorularında adaylar Google Gemini Decision 2 ile (kullanılamazsa Cloudflare Clef) yeniden sıralanır ve güven bu olasılıktan gelir (rerank alanı); soru ve aday pasajlar Google'a gönderilir. 0 ile kapatılır; kısa anahtar kelime aramalarında hiç kullanılmaz.",
               schema: { type: "string", enum: ["1", "0"], default: "1" },
             },
             {
               name: "focus",
               in: "query",
               description:
-                "Clef bir yasa seçtikten sonra o yasanın bu kadar maddesi arasından ikinci kez seçer (varsayılan 12; 0 kapatır). Doğru madde oranını belirgin artırır, ~0,8 sn ekler.",
+                "Sıralama bir yasa seçtikten sonra o yasanın bu kadar maddesi arasından ikinci kez seçer (varsayılan 12; 0 kapatır). Doğru madde oranını belirgin artırır, ~0,8 sn ekler.",
               schema: { type: "integer", minimum: 0, maximum: 20, default: 12 },
+            },
+            {
+              name: "passages",
+              in: "query",
+              description: "Yasa başına ilk sıralamaya giren pasaj sayısı.",
+              schema: { type: "integer", minimum: 1, maximum: 3, default: 2 },
+            },
+            {
+              name: "focus_any",
+              in: "query",
+              description:
+                "Önde gelen yasa ilk adaydaysa ikinci seçim, ilk sıralama 'hiçbiri'ni daha olası bulsa da yapılır. 0 ile yalnızca ilk sıralama kendinden eminken yapılır.",
+              schema: { type: "string", enum: ["1", "0"], default: "1" },
+            },
+            {
+              name: "focus_none",
+              in: "query",
+              description:
+                "İkinci seçim yasanın hiçbir maddesini cevap bulmazsa güven 'low' olur (confidence_caps: focus_none). 0 ile kapatılır.",
+              schema: { type: "string", enum: ["1", "0"], default: "1" },
+            },
+            {
+              name: "mentions",
+              in: "query",
+              description: "Deneme: sorunun kendisinin adını andığı mevzuatı da adaylara ekler (query_rewrite.mentioned).",
+              schema: { type: "string", enum: ["1", "0"], default: "0" },
             },
             {
               name: "rewrite",
@@ -353,8 +379,14 @@ export function openapiDocument(origin: string): Record<string, unknown> {
                       confidence: { type: "string", enum: ["high", "medium", "low"] },
                       confidence_caps: {
                         type: "array",
-                        items: { type: "string", enum: ["regulation", "rewrite_disagrees", "partial_text", "ocr_text", "unreranked"] },
-                        description: "'high' güvenin neden 'medium'a düşürüldüğü.",
+                        items: {
+                          type: "string",
+                          enum: [
+                            "regulation", "rewrite_disagrees", "partial_text", "ocr_text", "unreranked",
+                            "foreign_jurisdiction", "unverified", "possibly_amended", "outside_category", "regulation_exists", "models_disagree", "focus_none",
+                          ],
+                        },
+                        description: "'high' güvenin neden düşürüldüğü.",
                       },
                       concepts: { type: "array", items: { type: "object" } },
                       disclaimer: { type: "string" },

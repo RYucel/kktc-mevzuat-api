@@ -198,6 +198,10 @@ taşır. \`relevant_documents\` getirilen pencere içinde \`min_score\` eşiğin
 ### 1b) Alıntı yanıtı — \`GET /v1/answer\`
 
 Parametreler: \`q\` (zorunlu), \`type?\`, \`prefer?\`, \`mode?\`, \`limit\` (1–5), \`rerank=0?\`, \`category?\`, \`format=json|markdown\`.
+İnce ayar (çoğu kullanımda gerekmez): \`passages\` (yasa başına aday pasaj, 1–3, varsayılan 2), \`focus=0\`
+(yasa içi ikinci seçimi kapatır), \`focus_any=0\` (ikinci seçim yalnızca ilk seçim kendinden eminse),
+\`focus_none=0\` (ikinci seçim "hiçbiri" dediğinde güveni düşürmez), \`mentions=1\` (sorunun adını andığı
+mevzuatı da adaylara ekler; deneme).
 
 \`category\` sorunun konusudur (liste: \`GET /v1/categories\`; ör. \`aile\`, \`ceza\`, \`is-sosyal-guvenlik\`). Konuyu
 biliyorsanız verin, emin değilseniz vermeyin: konunun yasaları öne alınır, diğerleri dışlanmaz. Cevap konunun
@@ -210,8 +214,11 @@ curl "${origin}/v1/answer?q=mal%20payla%C5%9F%C4%B1m%C4%B1nda%20e%C5%9Flere%20d%
 Yanıt \`answer\`, \`quotes\`, \`citations\`, \`confidence\` ve \`disclaimer\` içerir. \`answer_type\`
 her zaman \`extractive\`dır: metin birebir alıntılanır, yeniden yazılmaz.
 
-Doğal dil sorularında (ör. "İşveren maaşımdan kesinti yapabilir mi?") ilk 10 aday Cloudflare
-Clef ile yeniden sıralanır; \`quotes[].probability\` ve \`rerank.top_probability\` pasajın soruyu
+Doğal dil sorularında (ör. "İşveren maaşımdan kesinti yapabilir mi?") adaylar Google Gemini
+Decision 2 ile yeniden sıralanır (Gemini kullanılamazsa Cloudflare Clef; \`rerank.model\` hangisi
+olduğunu, \`rerank.fallback_from\` yedeğe geçildiğini söyler). Bu adımda soru ve aday pasajlar Google'a
+gönderilir; kişisel bilgi içeren soru sormayın. Önde gelen yasa belliyse o yasanın maddeleri arasından
+ikinci kez seçilir (\`rerank.focus\`). \`quotes[].probability\` ve \`rerank.top_probability\` pasajın soruyu
 cevaplama olasılığıdır ve \`confidence\` buradan gelir. \`confidence: low\` ise alıntıyı cevap
 saymayın, \`/v1/search\` ile daha geniş arayın. \`confidence_caps\` "high"ın neden "medium"a (ya da başka
 ülke hukuku soruluyorsa "low"a) düşürüldüğünü söyler. Her alıntıda \`source\` (\`gov\` = birleştirilmiş
@@ -220,7 +227,7 @@ kontrol edin) ve \`excerpt\` (alıntı maddenin bir bölümüyse \`true\`; tamam
 değiştirmeden aktarın; atıf olarak yalnızca alıntının \`kaynak\` satırını kullanın (ad, numara, madde, güncellik,
 kaynak site). Madde veya yasa numarasını kendiniz üretmeyin. \`amended_after\` doluysa metinden sonra çıkan bir
 değişiklik maddeyi değiştirmiş olabilir; \`parent_law\` tüzüğün dayanak yasasıdır.
-Kısa anahtar kelime aramaları yeniden sıralanmaz. Günlük Clef
+Kısa anahtar kelime aramaları yeniden sıralanmaz. Günlük sıralama
 sınırı dolarsa \`rerank.error: "daily_limit"\` döner ve sıralama aramadan gelir.
 
 İstemci başına dakikada yaklaşık 30 istek sınırı vardır; aşılırsa \`429 rate_limited\` ve
