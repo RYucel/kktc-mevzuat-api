@@ -27,3 +27,13 @@ def test_own_titles_and_other_sources_stay() -> None:
     ]
     assert retitle_regulations(docs) == 0
     assert [d["title"] for d in docs] == ["Organik Ürünlerin Etiketlenmesi Tüzüğü", "ORGANİK TARIM YASASI", "Organik Tarım Yasası", "Organik Tarım Yasası"]
+
+
+def test_a_title_already_naming_a_regulation_stays() -> None:
+    d = doc("Elektronik Haberleşme Yasası Ücretler (Değişiklik) Tüzüğü", "Bu Tüzük, Ücretler (Değişiklik) Tüzüğü olarak isimlendirilir.")
+    assert retitle_regulations([d]) == 0
+
+
+def test_quoted_short_title() -> None:
+    d = doc("Kat Mülkiyeti Yasası", "Bu Tüzük, “Kat İrtifakı Belgeleri Tüzüğü” olarak isimlendirilir.")
+    assert retitle_regulations([d]) == 1 and d["title"] == "Kat İrtifakı Belgeleri Tüzüğü"

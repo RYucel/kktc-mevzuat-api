@@ -99,10 +99,10 @@ CREATE INDEX IF NOT EXISTS terms_key ON terms(key);
 
 
 _LAW_NAME_RE = re.compile(r"\b(?:Yasas[ıi]|YASASI|Kanunu?|KANUNU?)\b")
-_REGULATION_WORD_RE = re.compile(r"T[üu]z[üu]k|TÜZÜK", re.I)
+_REGULATION_WORD_RE = re.compile(r"t[üu]z[üu][kğg]|tüzü|yönetmeli|emirname", re.I)
 # "Kısa İsim 1. Bu Tüzük, Organik Ürünlerin Etiketlenmesi Tüzüğü olarak isimlendirilir."
 _SHORT_TITLE_RE = re.compile(
-    r"Bu\s+Tüzük,?\s+(?P<title>[^\n.;]{5,160}?(?:Tüzüğü|Tüzük|Kuralları|Esasları|Yönetmeliği))\s*(?:\(.*?\)\s*)?(?:olarak|diye)\s+(?:isimlendirilir|anılır|adlandırılır)",
+    r"Bu\s+Tüzük,?\s+[“\"]?\s*(?P<title>[^\n.;“”\"]{5,160}?(?:Tüzüğü|Tüzük|Kuralları|Esasları|Yönetmeliği))\s*[”\"]?\s*(?:\(.*?\)\s*)?(?:olarak|diye)\s+(?:isimlendirilir|anılır|adlandırılır)",
     re.S,
 )
 
