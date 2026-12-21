@@ -386,7 +386,10 @@ def cmd_ocr_fetch(args: argparse.Namespace) -> None:
 
 
 def cmd_ocr_targets(args: argparse.Namespace) -> None:
-    targets = ocr_targets(_merged_with_text())
+    # Documents already read by the OCR run are not targets again, whichever text
+    # the build kept: otherwise kaggle-ocr.yml would never count the work done.
+    ocr_texts = ocr.load(ocr.OCR_DIR)
+    targets = [t for t in ocr_targets(_merged_with_text()) if not ocr.lookup(ocr_texts, {"_id": t["doc_id"]})]
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps({"targets": targets}, ensure_ascii=False, indent=1), encoding="utf-8")
     log.info("ocr targets: %d documents, %d article numbers missing -> %s", len(targets), sum(t["gaps"] for t in targets), args.out)

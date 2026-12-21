@@ -41,6 +41,7 @@ jobs:
       DONE_MARKER: "OCR_ARCHIVE_COMPLETE"   # notebook'un koruma hücresi arşiv bitince bunu yazar (log JSON'unda Türkçe harfler kaçışlı olabilir)
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4   # scripts/kaggle_ocr_targets_patch.py
       - name: Kaggle CLI
         run: |
           if [ -z "$KAGGLE_API_TOKEN" ]; then
@@ -62,7 +63,11 @@ jobs:
           mkdir -p out
           kaggle kernels output "$KERNEL" -p out --file-pattern '.*\.log$' >/dev/null 2>&1 \
             || kaggle kernels output "$KERNEL" -p out >/dev/null 2>&1 || true
-          if grep -rqs "$DONE_MARKER" out; then
+          # ocr-targets.json (data.yml) henüz OCR'lanmamış hedef bıraktıysa arşiv bitmiş sayılmaz.
+          targets=$(curl -fsSL https://github.com/RYucel/kktc-mevzuat-api/releases/download/history/ocr-targets.json \
+            | python -c "import json,sys;print(len(json.load(sys.stdin)['targets']))" 2>/dev/null || echo 0)
+          echo "ocr-targets: $targets"
+          if grep -rqs "$DONE_MARKER" out && [ "$targets" = "0" ]; then
             echo "done=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -101,4 +106,8 @@ jobs:
           p.write_text(json.dumps(m, indent=2, ensure_ascii=False))
           print(json.dumps(m, indent=2, ensure_ascii=False))
           EOF
+          # Metni olup madde numarası eksik taranmış PDF'ler (ocr-targets.json, data.yml) de okunsun.
+          # Notebook beklenen biçimde değilse betik hata verir ve yeni sürüm gönderilmez.
+          nbfile=$(python -c "import json;print(json.load(open('nb/kernel-metadata.json'))['code_file'])")
+          python scripts/kaggle_ocr_targets_patch.py "nb/$nbfile"
           kaggle kernels push -p nb
