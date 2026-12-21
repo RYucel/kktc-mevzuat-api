@@ -98,6 +98,40 @@ CREATE INDEX IF NOT EXISTS terms_key ON terms(key);
 """
 
 
+_LAW_NAME_RE = re.compile(r"\b(?:Yasas[ıi]|YASASI|Kanunu?|KANUNU?)\b")
+_REGULATION_WORD_RE = re.compile(r"T[üu]z[üu]k|TÜZÜK", re.I)
+# "Kısa İsim 1. Bu Tüzük, Organik Ürünlerin Etiketlenmesi Tüzüğü olarak isimlendirilir."
+_SHORT_TITLE_RE = re.compile(
+    r"Bu\s+Tüzük,?\s+(?P<title>[^\n.;]{5,160}?(?:Tüzüğü|Tüzük|Kuralları|Esasları|Yönetmeliği))\s*(?:\(.*?\)\s*)?(?:olarak|diye)\s+(?:isimlendirilir|anılır|adlandırılır)",
+    re.S,
+)
+
+
+def retitle_regulations(docs: list[dict[str, Any]]) -> int:
+    """Give mahkemeler regulations listed under a law's name their own title.
+
+    Only when the listed title names a law (no "Tüzük" in it) and the text's
+    short-title article names the regulation; the listed name is kept in
+    ``extra.listed_title``. Returns how many were changed.
+    """
+    changed = 0
+    for doc in docs:
+        if doc.get("type") != "tuzuk" or (doc.get("source") or "") != "mahkemeler":
+            continue
+        title = clean_text(doc.get("title") or "")
+        if not title or not _LAW_NAME_RE.search(title) or _REGULATION_WORD_RE.search(title):
+            continue
+        m = _SHORT_TITLE_RE.search(clean_text(doc.get("content") or "")[:6000])
+        if not m:
+            continue
+        own = re.sub(r"\s+", " ", m.group("title")).strip(" ,")
+        extra = doc.setdefault("extra", {})
+        extra.setdefault("listed_title", title)
+        doc["title"] = own
+        changed += 1
+    return changed
+
+
 def _subtype(doc: dict[str, Any]) -> Optional[str]:
     extra = doc.get("extra") or {}
     return extra.get("tur") or extra.get("yasa_turu") or extra.get("category")
@@ -193,6 +227,12 @@ def build_database(docs: list[dict[str, Any]], db_path: Path = DB_PATH) -> dict[
 
     document_rows = []
     chunk_rows = []
+    # mahkemeler.net lists some regulations under their parent law's name
+    # ("Organik Tarım Yasası" for the Organik Ürünlerin Etiketlenmesi Tüzüğü):
+    # the regulation's own short title replaces it before anything uses titles.
+    retitled = retitle_regulations(docs)
+    if retitled:
+        log.info("regulations retitled from their short-title article: %d", retitled)
     # Regulations name the law they are made under (OPUS-GOREVLER-4 item 8).
     laws = LawIndex(
         ((d["_id"], clean_text(d.get("title") or "")) for d in docs if (d.get("type") or "yasa") == "yasa"),
