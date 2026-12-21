@@ -186,7 +186,9 @@ export function titleMentions(titles: { id: string; title: string }[], question:
     if (!tWords.length || tWords.length > 6) continue;
     if (tWords.length === 1 && tWords[0].length < 6) continue;
     const ok = tWords.every((w) => {
-      const stem = w.length <= 4 ? w : w.slice(0, Math.max(4, w.length - 2));
+      // Drop the last letter for the inflection ("Heyeti" -> "heyetine");
+      // two letters made "Elektrik" a prefix of "elektronik".
+      const stem = w.length <= 4 ? w : w.slice(0, w.length - 1);
       return qWords.some((q) => q.startsWith(stem));
     });
     if (ok) found.push({ id, n: tWords.length, words: tWords });
