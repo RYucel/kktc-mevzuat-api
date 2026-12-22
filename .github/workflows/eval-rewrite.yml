@@ -8,8 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       prompts:
-        description: "İstem sürümleri (virgülle)"
+        description: "İstem sürümleri, virgülle (v1, gemini-lite:v2 ...)"
         default: "v1,v2"
+      set:
+        description: "Soru seti: questions, probe, keywords, gelistirme"
+        default: "questions"
 
 permissions:
   contents: read
@@ -34,4 +37,5 @@ jobs:
       - name: Measure
         env:
           PROMPTS: ${{ inputs.prompts }}
+          SET: ${{ inputs.set }}
         run: node scripts/eval-rewrite.mjs
