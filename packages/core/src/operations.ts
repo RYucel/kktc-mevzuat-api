@@ -967,8 +967,14 @@ export async function answerQuestion(
         error: error instanceof RerankLimitError ? "daily_limit" : "unavailable",
       };
     }
-  } else if (reranker && candidates.length > 1) {
-    candidates = candidates.slice(0, stageOne);
+  } else if (reranker && (candidates.length > 1 || params.law_toc)) {
+    // law_toc=1: the rewrite usually names the right statute, but the search
+    // finds the wrong article in it (21 of 26 misses with Helium, 22 Dec 2026).
+    // Choose articles from the statute's own list and let them compete.
+    const lawToc = params.law_toc ? await namedStatuteArticles(store, reranker, params, origin, rewriteSink[0], search.results, semanticSink, candidates) : null;
+    const added = lawToc?.passages ?? [];
+    const isAdded = (c: Passage) => added.some((a) => a.result.id === c.result.id && a.ref === c.ref);
+    candidates = [...added, ...candidates.filter((c) => !isAdded(c)).slice(0, stageOne)];
     try {
       const texts = await clefTexts(candidates, params, store);
       const result = await reranker.rerank(
@@ -990,6 +996,7 @@ export async function answerQuestion(
         ...(result.fallback_from ? { fallback_from: result.fallback_from } : {}),
         candidates: order.length,
         passages_per_document: passages,
+        ...(lawToc && params.debug ? { law_toc: lawToc.info } : {}),
         top_probability: round3(order[0]?.p ?? 0),
         none_probability: round3(result.none),
         ...(params.debug
@@ -1570,6 +1577,54 @@ export function tocLabel(ref: string, head: string): string {
   return `${ref}: ${text}`;
 }
 
+/** law_toc=1: statutes read (the rewrite's first two), articles taken from each, and list parts per statute (420 articles). */
+const LAW_TOC_PICKS = [5, 3];
+const LAW_TOC_MAX_PARTS = 7;
+/**
+ * Characters of each article shown in the list: the margin heading and the
+ * first words; more in short statutes (9 articles of the Limitation Act are
+ * shown almost whole), within about 16,000 characters per statute.
+ */
+const TOC_HEAD_CHARS = { min: 160, max: 500, statute: 16_000 };
+
+/**
+ * law_toc=1: for the statutes the question or its rewrite names, the articles
+ * chosen from the complete article list, with the rewrite's legal terms beside
+ * the question ("süre yeniden mi başlar" + "zamanaşımı, borcun kabulü"). They
+ * join the first ranking, which reads their text. A failed call adds nothing.
+ */
+async function namedStatuteArticles(
+  store: Store,
+  reranker: NonNullable<Store["rerank"]>,
+  params: SearchParams,
+  origin: string,
+  rewrite: QueryRewriteInfo | undefined,
+  results: SearchResult[],
+  semanticHits: { doc_id: string; ref: string | null }[],
+  candidates: Passage[],
+): Promise<{ info: { document_id: string; articles: number; calls: number; refs: string[]; error?: string }[]; passages: Passage[] }> {
+  const named = (rewrite?.strong_documents ?? [])
+    .map((id) => results.find((r) => r.id === id))
+    .filter((r): r is SearchResult => !!r && LEGISLATION_TYPES.has(r.type) && r.text_status !== "metadata")
+    .slice(0, LAW_TOC_PICKS.length);
+  const question = rewrite?.terms.length ? `${params.q} (${rewrite.terms.join(", ")})` : params.q;
+  const runs = await Promise.all(
+    named.map((law, i) => {
+      const hints = [...candidates.filter((c) => c.result.id === law.id).map((c) => c.ref), ...semanticHits.filter((h) => h.doc_id === law.id).map((h) => h.ref)];
+      return tocArticles(store, reranker, params, origin, law, hints, {
+        question,
+        heads: true,
+        maxParts: LAW_TOC_MAX_PARTS,
+        pick: LAW_TOC_PICKS[i],
+      }).catch((error) => {
+        console.warn("article list failed:", error instanceof Error ? error.message : error);
+        return { info: { document_id: law.id, articles: 0, calls: 0, refs: [], error: "unavailable" }, passages: [] as Passage[] };
+      });
+    }),
+  );
+  return { info: runs.map((r) => r.info), passages: runs.flatMap((r) => r.passages) };
+}
+
 /**
  * The right article is often not a candidate at all, because candidates come
  * from word and vector matches ("önceden planlayarak öldürme" vs "Taammüden
@@ -1585,7 +1640,9 @@ async function tocArticles(
   origin: string,
   law: SearchResult,
   hintRefs: (string | null)[],
+  options: { question?: string; maxParts?: number; pick?: number; heads?: boolean } = {},
 ): Promise<{ info: { document_id: string; articles: number; calls: number; refs: string[]; error?: string }; passages: Passage[] }> {
+  const maxParts = options.maxParts ?? TOC_MAX_PARTS;
   const info = { document_id: law.id, articles: 0, calls: 0, refs: [] as string[] } as {
     document_id: string;
     articles: number;
@@ -1593,27 +1650,28 @@ async function tocArticles(
     refs: string[];
     error?: string;
   };
-  const query = tocSql(law.id);
+  const query = options.heads ? tocSql(law.id, TOC_HEAD_CHARS.max) : tocSql(law.id);
   const rows = await store.all(query.sql, query.binds);
-  const entries: { ref: string; label: string }[] = [];
+  const entries: { ref: string; label: string; head: string }[] = [];
   for (const row of rows) {
     const ref = baseArticleRef(asString(row.ref));
     const head = String(row.head ?? "");
     if (!ref || entries.some((e) => e.ref === ref) || skipBoilerplate(ref, head, params)) continue;
-    entries.push({ ref, label: tocLabel(ref, head) });
+    entries.push({ ref, label: tocLabel(ref, head), head: head.replace(/\s+/g, " ").trim() });
   }
   info.articles = entries.length;
+  const headChars = Math.round(Math.min(TOC_HEAD_CHARS.max, Math.max(TOC_HEAD_CHARS.min, TOC_HEAD_CHARS.statute / Math.max(1, entries.length))));
   if (entries.length < 2) return { info, passages: [] };
-  const parts: { ref: string; label: string }[][] = [];
+  const parts: { ref: string; label: string; head: string }[][] = [];
   for (let i = 0; i < entries.length; i += TOC_PART) parts.push(entries.slice(i, i + TOC_PART));
   let chosen = parts;
-  if (parts.length > TOC_MAX_PARTS) {
+  if (parts.length > maxParts) {
     const hinted = new Set(hintRefs.map((ref) => (ref ? baseArticleRef(ref) : null)).filter(Boolean) as string[]);
     const score = (part: { ref: string }[]) => part.filter((e) => hinted.has(e.ref)).length;
     chosen = parts
       .map((part, i) => ({ part, i, n: score(part) }))
       .sort((a, b) => b.n - a.n || a.i - b.i)
-      .slice(0, TOC_MAX_PARTS)
+      .slice(0, maxParts)
       .sort((a, b) => a.i - b.i)
       .map((x) => x.part);
   }
@@ -1621,7 +1679,13 @@ async function tocArticles(
   const picks: { ref: string; p: number }[] = [];
   try {
     const answers = await Promise.all(
-      chosen.map((part) => reranker.rerank(params.q, part.map((e) => ({ label: e.label, text: "" })), TOC_OPTIONS)),
+      chosen.map((part) => reranker.rerank(
+          options.question ?? params.q,
+          // heads: the article's first words as text, so the label is not sent twice.
+          part.map((e) => (options.heads ? { label: e.ref, text: e.head } : { label: e.label, text: "" })),
+          options.heads ? { ...TOC_OPTIONS, chars: headChars } : TOC_OPTIONS,
+        ),
+      ),
     );
     answers.forEach((answer, k) => {
       chosen[k].forEach((e, i) => {
@@ -1633,7 +1697,7 @@ async function tocArticles(
     info.error = error instanceof RerankLimitError ? "daily_limit" : "unavailable";
     return { info, passages: [] };
   }
-  const top = picks.sort((a, b) => b.p - a.p).slice(0, TOC_PICK);
+  const top = picks.sort((a, b) => b.p - a.p).slice(0, options.pick ?? TOC_PICK);
   info.refs = top.map((t) => t.ref);
   if (!top.length) return { info, passages: [] };
   const textQuery = chunksForArticlesSql(top.map((t) => ({ docId: law.id, ref: t.ref })));
