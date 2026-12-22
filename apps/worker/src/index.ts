@@ -6,6 +6,7 @@ import {
   fallbackReranker,
   geminiDecide,
   geminiRewriteText,
+  fallbackRewriter,
   GEMINI_REWRITE_MODELS,
   rewriteInstructions,
   RERANK_MODEL,
@@ -77,6 +78,11 @@ export interface Env {
   /** Rewrites per UTC day for users (default 400) and for our own jobs (default 600). */
   REWRITE_DAILY_LIMIT?: string;
   REWRITE_ADMIN_DAILY_LIMIT?: string;
+  /** "off" switches the default rewrite back to the Workers AI model alone. */
+  GEMINI_REWRITE?: string;
+  /** Gemini Helium rewrites per UTC day for users (default 150) and for our own jobs (default 600). */
+  GEMINI_REWRITE_DAILY_LIMIT?: string;
+  GEMINI_REWRITE_ADMIN_DAILY_LIMIT?: string;
   /** /admin/decide calls per UTC day (default 300). */
   DECIDE_ADMIN_DAILY_LIMIT?: string;
   /** Neurons the synthetic-question job may spend in all (default 240000, see questions.ts). */
@@ -219,6 +225,15 @@ const REWRITE_MODELS = { "20b": "@cf/openai/gpt-oss-20b", "120b": "@cf/openai/gp
 const DEFAULT_REWRITE_DAILY_LIMIT = 400;
 const DEFAULT_REWRITE_ADMIN_DAILY_LIMIT = 600;
 const REWRITE_TIMEOUT_MS = 6000;
+/** Shorter: the fallback model still has to run after it. */
+const GEMINI_REWRITE_TIMEOUT_MS = 5000;
+/**
+ * Helium rewrites per UTC day. A new question costs at most about $0.016 (8,000
+ * tokens of statute names at $1.50 per million, less when Google serves them
+ * from its cache); a repeated question is read from D1. 150 is at most $2.4 a day.
+ */
+const DEFAULT_GEMINI_REWRITE_DAILY_LIMIT = 150;
+const DEFAULT_GEMINI_REWRITE_ADMIN_DAILY_LIMIT = 600;
 
 /** Text of a Workers AI text-generation result (Responses API or classic "response"). */
 function modelText(output: unknown): string {
@@ -295,7 +310,7 @@ function llmRewriter(
   model: string,
   limit: number,
   key: string,
-  /** Google key, passed for admin requests only: a public caller cannot spend it with rewrite_model=gemini-*. */
+  /** Google key. For requests that name a model it is passed for the admin token only (rewrite_model=gemini-*). */
   geminiKey?: string,
 ): QueryRewriter {
   return {
@@ -330,8 +345,9 @@ function llmRewriter(
       }
       if (!allowed) throw new RewriteLimitError();
       if (gemini) {
-        const text = await geminiRewriteText(geminiKey!, gemini, rewriteInstructions(prompt, options?.catalog), question.slice(0, 500), {
-          signal: AbortSignal.timeout(REWRITE_TIMEOUT_MS),
+        const instructions = rewriteInstructions(prompt, prompt === "v3" ? await options?.catalog?.() : undefined);
+        const text = await geminiRewriteText(geminiKey!, gemini, instructions, question.slice(0, 500), {
+          signal: AbortSignal.timeout(GEMINI_REWRITE_TIMEOUT_MS),
         });
         return keep(text);
       }
@@ -669,10 +685,22 @@ export default {
     const rewriteLimit = admin
       ? Number(env.REWRITE_ADMIN_DAILY_LIMIT ?? DEFAULT_REWRITE_ADMIN_DAILY_LIMIT)
       : Number(env.REWRITE_DAILY_LIMIT ?? DEFAULT_REWRITE_DAILY_LIMIT);
-    const rewriter =
+    const baseRewriter =
       env.AI && env.REWRITE !== "off" && rewriteLimit > 0
         ? llmRewriter(env.AI, env.DB, env.REWRITE_MODEL ?? DEFAULT_REWRITE_MODEL, rewriteLimit, admin ? "llm-admin" : "llm", admin ? env.GEMINI_API_KEY : undefined)
         : undefined;
+    const geminiRewriteLimit = admin
+      ? Number(env.GEMINI_REWRITE_ADMIN_DAILY_LIMIT ?? DEFAULT_GEMINI_REWRITE_ADMIN_DAILY_LIMIT)
+      : Number(env.GEMINI_REWRITE_DAILY_LIMIT ?? DEFAULT_GEMINI_REWRITE_DAILY_LIMIT);
+    const rewriter =
+      baseRewriter && env.AI && env.GEMINI_API_KEY && env.GEMINI_REWRITE !== "off" && geminiRewriteLimit > 0
+        ? fallbackRewriter(
+            llmRewriter(env.AI, env.DB, DEFAULT_REWRITE_MODEL, geminiRewriteLimit, admin ? "llm-admin" : "llm", env.GEMINI_API_KEY),
+            baseRewriter,
+            // Per day in usage_counters; printed by the gemini-watch workflow.
+            (reason) => takeDaily(env.DB, `gemini-rewrite-fallback-${reason}`, Number.MAX_SAFE_INTEGER),
+          )
+        : baseRewriter;
     const store = new D1Store(env.DB, semantic, rerank, rewriter, questions);
     const app = createApp({
       store,

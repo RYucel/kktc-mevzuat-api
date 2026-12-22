@@ -30,8 +30,48 @@ export class RewriteLimitError extends Error {
 export const REWRITE_MODEL_NAMES = ["20b", "120b", "gemini-lite", "gemini-flash", "gemini-helium"] as const;
 export type RewriteModel = (typeof REWRITE_MODEL_NAMES)[number];
 
+export interface RewriteOptions {
+  model?: RewriteModel;
+  prompt?: RewritePrompt;
+  /** The statute names (statuteNames), read only when the v3 prompt needs them. */
+  catalog?: () => Promise<string[]>;
+}
+
 export interface QueryRewriter {
-  rewrite(question: string, options?: { model?: RewriteModel; prompt?: RewritePrompt; catalog?: string[] }): Promise<QueryRewrite>;
+  rewrite(question: string, options?: RewriteOptions): Promise<QueryRewrite>;
+}
+
+/** Short reason of a failed rewrite for the daily counters: "429", "timeout", "daily_limit" ... */
+export function rewriteFailure(error: unknown): string {
+  if (error instanceof RewriteLimitError) return "daily_limit";
+  const name = (error as { name?: string } | null)?.name ?? "";
+  const message = error instanceof Error ? error.message : String(error);
+  if (name === "TimeoutError" || name === "AbortError" || /timeout/i.test(message)) return "timeout";
+  return /^Gemini rewrite (\d{3})/.exec(message)?.[1] ?? "other";
+}
+
+/**
+ * Helium with the statute list, and the previous model when it cannot answer
+ * (rate limit, timeout, credit out, daily limit): the search never goes without
+ * a rewrite because Google refused one. Development set, 22 Dec 2026: the
+ * expected statute named for 43 of 48 questions against 3 with gpt-oss-20b, the
+ * right article first for 22 against 9. A request that names a model or a
+ * prompt (measuring) goes to `second` unchanged and is not replaced.
+ */
+export function fallbackRewriter(first: QueryRewriter, second: QueryRewriter, onFallback?: (reason: string) => Promise<unknown>): QueryRewriter {
+  return {
+    async rewrite(question, options) {
+      if (options?.model || options?.prompt) return second.rewrite(question, options);
+      try {
+        return await first.rewrite(question, { ...options, model: "gemini-helium", prompt: "v3" });
+      } catch (error) {
+        const reason = rewriteFailure(error);
+        console.warn("gemini rewrite failed, using the fallback model:", reason);
+        await onFallback?.(reason)?.catch(() => undefined);
+        return second.rewrite(question, options);
+      }
+    },
+  };
 }
 
 const PROMPT_V1 = [

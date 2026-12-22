@@ -2060,11 +2060,10 @@ async function runRewrite(
 ): Promise<{ info: QueryRewriteInfo; concept: LegalConcept | null }> {
   const info: QueryRewriteInfo = { terms: [], laws: [], documents: [] };
   try {
-    let catalog: string[] | undefined;
-    if (params.rewrite_prompt === "v3") {
+    const catalog = async () => {
       const superseded = await supersededStatutes(store);
-      catalog = statuteNames((await legislationTitles(store)).filter((t) => !superseded.has(t.id)));
-    }
+      return statuteNames((await legislationTitles(store)).filter((t) => !superseded.has(t.id)));
+    };
     const rewrite = await store.rewriter!.rewrite(params.q, { model: params.rewrite_model, prompt: params.rewrite_prompt, catalog });
     info.terms = rewrite.terms;
     info.laws = rewrite.laws;

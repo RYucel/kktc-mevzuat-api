@@ -136,3 +136,28 @@ test("Flash-Lite thinks minimally, 3.8 Flash at low (it refuses minimal)", async
   await geminiRewriteText("K", "gemini-helium", "i", "q", { fetcher });
   assert.deepEqual(levels, ["MINIMAL", "LOW", "MINIMAL"]);
 });
+
+test("fallbackRewriter: Helium v3 by default, the old model when it fails, named models untouched", async () => {
+  const { fallbackRewriter, RewriteLimitError } = await import("../.test-build/rewrite.js");
+  const calls = [];
+  const make = (name, fail) => ({
+    async rewrite(_q, options) {
+      calls.push([name, options?.model, options?.prompt]);
+      if (fail()) throw fail();
+      return { terms: [name], laws: [] };
+    },
+  });
+  let error = null;
+  const reasons = [];
+  const r = fallbackRewriter(make("helium", () => error), make("eski", () => null), async (reason) => reasons.push(reason));
+  assert.deepEqual((await r.rewrite("s")).terms, ["helium"]);
+  assert.deepEqual(calls.at(-1), ["helium", "gemini-helium", "v3"]);
+  for (const e of [new Error("Gemini rewrite 429: quota"), new RewriteLimitError(), new DOMException("x", "TimeoutError"), new Error("bozuk")]) {
+    error = e;
+    assert.deepEqual((await r.rewrite("s")).terms, ["eski"]);
+  }
+  assert.deepEqual(reasons, ["429", "daily_limit", "timeout", "other"]);
+  assert.deepEqual((await r.rewrite("s", { model: "20b" })).terms, ["eski"]);
+  assert.deepEqual(calls.at(-1), ["eski", "20b", undefined]);
+  assert.equal(calls.filter((c) => c[0] === "helium").length, 5);
+});
