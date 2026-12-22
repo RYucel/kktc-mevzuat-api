@@ -8,6 +8,7 @@ import {
   geminiRewriteText,
   fallbackRewriter,
   GEMINI_REWRITE_MODELS,
+  promptHasCatalog,
   rewriteInstructions,
   RERANK_MODEL,
   askInput,
@@ -80,7 +81,7 @@ export interface Env {
   REWRITE_ADMIN_DAILY_LIMIT?: string;
   /** "off" switches the default rewrite back to the Workers AI model alone. */
   GEMINI_REWRITE?: string;
-  /** Gemini Helium rewrites per UTC day for users (default 150) and for our own jobs (default 600). */
+  /** Gemini Helium rewrites per UTC day for users (default 50) and for our own jobs (default 600). */
   GEMINI_REWRITE_DAILY_LIMIT?: string;
   GEMINI_REWRITE_ADMIN_DAILY_LIMIT?: string;
   /** /admin/decide calls per UTC day (default 300). */
@@ -230,9 +231,9 @@ const GEMINI_REWRITE_TIMEOUT_MS = 5000;
 /**
  * Helium rewrites per UTC day. A new question costs at most about $0.016 (8,000
  * tokens of statute names at $1.50 per million, less when Google serves them
- * from its cache); a repeated question is read from D1. 150 is at most $2.4 a day.
+ * from its cache); a repeated question is read from D1. 50 is at most $0.8 a day.
  */
-const DEFAULT_GEMINI_REWRITE_DAILY_LIMIT = 150;
+const DEFAULT_GEMINI_REWRITE_DAILY_LIMIT = 50;
 const DEFAULT_GEMINI_REWRITE_ADMIN_DAILY_LIMIT = 600;
 
 /** Text of a Workers AI text-generation result (Responses API or classic "response"). */
@@ -345,7 +346,7 @@ function llmRewriter(
       }
       if (!allowed) throw new RewriteLimitError();
       if (gemini) {
-        const instructions = rewriteInstructions(prompt, prompt === "v3" ? await options?.catalog?.() : undefined);
+        const instructions = rewriteInstructions(prompt, promptHasCatalog(prompt) ? await options?.catalog?.(prompt) : undefined);
         const text = await geminiRewriteText(geminiKey!, gemini, instructions, question.slice(0, 500), {
           signal: AbortSignal.timeout(GEMINI_REWRITE_TIMEOUT_MS),
         });
