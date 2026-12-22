@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isAmendment, supersededCopies, titleKey } from "../.test-build/titles.js";
+import { englishOriginals, isAmendment, isEnglishQuestion, supersededCopies, supersededStatutes, resetTitleCache, titleKey } from "../.test-build/titles.js";
 
 test("titleKey ignores case, punctuation and parentheses", () => {
   assert.equal(titleKey("Mal ve Hizmetlerin Etiket, Tarife ve Fiyat Listeleri Tüzüğü"), titleKey("MAL VE HİZMETLERİN ETİKET TARİFE VE FİYAT LİSTELERİ TÜZÜĞÜ"));
@@ -50,4 +50,35 @@ test("a copy marked duplicate_of by the build is superseded", () => {
     { id: "yasa-18-2009", title: "Av ve Avla İlgili Yaban Hayatını Düzenleme Yasası", type: "yasa", source: "mahkemeler", duplicate_of: "yasa-8-2009" },
   ];
   assert.deepEqual([...supersededCopies(titles)], ["yasa-18-2009"]);
+});
+
+test("an English original gives way to the Turkish text of the same chapter, unless that is incomplete", async () => {
+  const law = (id, title, content_chars, text_status = "full") => ({ id, title, type: "yasa", source: "mahkemeler", text_status, content_chars });
+  const titles = [
+    law("yasa-154", "Criminal Code", 200000),
+    law("yasa-fasil-154", "Ceza Yasası", 210000),
+    law("yasa-5", "Bankruptcy Law", 181941),
+    law("yasa-fasil-5", "İflas Yasası", 18696),
+    law("yasa-113b", "Companies Law (CONTINUE)", 450000),
+    law("yasa-fasil-113", "Şirketler Yasası", 740000),
+    law("yasa-27", "Agricultural Implements Law", 5000),
+    { ...law("yasa-fasil-27", "Tarım Aletleri Yasası", 6000), duplicate_of: "yasa-fasil-24" },
+    law("yasa-102", "Some Law", 5000),
+    law("yasa-fasil-102", "Bir Yasa", 0, "metadata"),
+    law("yasa-1", "Interpretation Law", 9000),
+    law("yasa-5-1976", "Seçim ve Halkoylaması Yasası", 9000),
+  ];
+  assert.deepEqual([...englishOriginals(titles)], ["yasa-154", "yasa-113b"]);
+
+  resetTitleCache?.();
+  const store = { all: async () => titles, first: async () => null };
+  assert.ok((await supersededStatutes(store, "Hırsızlığın cezası nedir?")).has("yasa-154"));
+  assert.ok(!(await supersededStatutes(store, "What is the penalty for theft?")).has("yasa-154"));
+  resetTitleCache?.();
+});
+
+test("isEnglishQuestion", () => {
+  assert.equal(isEnglishQuestion("Can my landlord evict me?"), true);
+  assert.equal(isEnglishQuestion("Ev sahibi beni atabilir mi"), false);
+  assert.equal(isEnglishQuestion("hirsizligin cezasi ne"), false);
 });
