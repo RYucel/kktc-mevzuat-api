@@ -112,3 +112,36 @@ def test_article_numbers_without_full_stop():
     assert "bölünemez" in arts["Madde 46"]
     assert "el değiştirmesi" in arts["Madde 47"]
     assert "Madde 12" in arts and "Metin 12" in arts["Madde 12"]
+
+
+def test_missing_number_between_two_articles_is_recovered():
+    """60/1994 m.9 and m.10 carried no full stop, Fasıl 223 m.10 opens with a
+    date and 16/1974 m.6 with a reference: each was stored inside the article
+    before it (found on 22 Dec 2026)."""
+    body = "Bu maddenin uygulanmasına ilişkin esaslar tüzükle düzenlenir ve ilan edilir."
+    long_title = "Taşınmaz Eski Eserler ve Koruma Alanları ile İlgili Karar Alma, İzin Verme Yetkisi ve Yöntem"
+    text = "\n\n".join(
+        ["Kısa İsim 1. Bu Yasa Örnek Yasası olarak isimlendirilir."]
+        + [f"Başlık {i}. (1) {body}" for i in range(2, 9)]
+        + [f"Koşulların Belirlenmesi 9 (1) (A) Bu Yasa kurallarına göre {body}"]
+        + [f"{long_title} 10 (1) Mülkiyetine bakılmaksızın {body}"]
+        + [f"Başlık 11. (1) {body} 12 (1) fıkrasına bakılır."]
+        + [f"12. 20 Aralık 1939 tarihinden sonra {body}"]
+        + [f"Başlık 13. (1) {body}"]
+        + [f"14. 15. maddenin (2). fıkrası kuralı saklı kalmak koşuluyla {body}"]
+        + [f"Başlık 15. (1) {body}", f"Başlık 16. (1) {body}"]
+    )
+    arts = _articles(text)
+    assert [f"Madde {i}" for i in range(1, 17)] == list(arts)
+    assert arts["Madde 10"].startswith(long_title)
+    assert "fıkrasına bakılır" in arts["Madde 11"]
+
+
+def test_citation_inside_a_numbering_gap_is_not_an_article():
+    body = "Bu maddenin uygulanmasına ilişkin esaslar tüzükle düzenlenir ve ilan edilir."
+    text = "\n\n".join(
+        [f"Başlık {i}. (1) {body}" for i in range(1, 6)]
+        + [f"Başlık 6. (1) {body} Ancak 7 (1) fıkrası ile Madde 7 (1) Kuralları saklıdır."]
+        + [f"Başlık {i}. (1) {body}" for i in range(8, 11)]
+    )
+    assert "Madde 7" not in _articles(text)
