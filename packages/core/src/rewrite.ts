@@ -27,11 +27,11 @@ export class RewriteLimitError extends Error {
 }
 
 /** Rewrite models a request may ask for (rewrite_model=); the gemini ones only with the admin token. */
-export const REWRITE_MODEL_NAMES = ["20b", "120b", "gemini-lite", "gemini-flash"] as const;
+export const REWRITE_MODEL_NAMES = ["20b", "120b", "gemini-lite", "gemini-flash", "gemini-helium"] as const;
 export type RewriteModel = (typeof REWRITE_MODEL_NAMES)[number];
 
 export interface QueryRewriter {
-  rewrite(question: string, options?: { model?: RewriteModel; prompt?: RewritePrompt }): Promise<QueryRewrite>;
+  rewrite(question: string, options?: { model?: RewriteModel; prompt?: RewritePrompt; catalog?: string[] }): Promise<QueryRewrite>;
 }
 
 const PROMPT_V1 = [
@@ -64,8 +64,55 @@ const PROMPT_V2 = [
   'Yalnızca şu biçimde JSON döndür: {"terms": ["..."], "laws": ["..."]}',
 ].join("\n");
 
-export type RewritePrompt = "v1" | "v2";
-export const REWRITE_PROMPTS: Record<RewritePrompt, string> = { v1: PROMPT_V1, v2: PROMPT_V2 };
+/**
+ * v3 (22 Dec 2026): v1 with the names of the KKTC statutes themselves, so the
+ * model picks instead of guessing ("Borçlar Yasası", "İcra ve İflas Yasası" do
+ * not exist in the KKTC). The list comes from the database (statuteNames), not
+ * from any question set, and stays the same between calls so Google can serve
+ * it from its prefix cache.
+ */
+const PROMPT_V3 = [
+  "Sen Kuzey Kıbrıs Türk Cumhuriyeti (KKTC) mevzuatında arama yapan bir hukuk asistanısın.",
+  "Kullanıcının sorusunu cevaplamayacaksın; yalnızca aramayı iyileştireceksin. Yalnızca Türkçe yaz.",
+  "KKTC hukuku Türkiye hukuku değildir: özel hukuk ve ceza hukuku büyük ölçüde İngiliz döneminden kalan yasalara dayanır.",
+  "1) terms: Sorunun konusunu yasa metinlerinde geçebilecek hukuki terimlerle anlatan 3-8 kısa Türkçe terim veya ifade",
+  "   (ör. günlük dildeki 'işten atılmak' için 'hizmet akdinin feshi', 'bildirimsiz fesih').",
+  "2) laws: Soruyu cevaplayan kuralı içeren yasalar, en çok 3, en olasısı önce. Adları yalnızca aşağıdaki listeden, yazıldığı gibi seç.",
+  "   Dava açma veya usul yasasını değil, hakkın veya yasağın kendisini düzenleyen yasayı öne koy. Listede uygun yasa yoksa boş liste ver.",
+  'Yalnızca şu biçimde JSON döndür: {"terms": ["..."], "laws": ["..."]}',
+].join("\n");
+
+export type RewritePrompt = "v1" | "v2" | "v3";
+export const REWRITE_PROMPTS: Record<RewritePrompt, string> = { v1: PROMPT_V1, v2: PROMPT_V2, v3: PROMPT_V3 };
+
+/** The instructions of a prompt version, with the statute names for v3. */
+export function rewriteInstructions(prompt: RewritePrompt, catalog?: string[]): string {
+  if (prompt !== "v3" || !catalog?.length) return REWRITE_PROMPTS[prompt];
+  return `${REWRITE_PROMPTS.v3}\n\nYasalar:\n${catalog.join("\n")}`;
+}
+
+/** Statutes that set up an office, a budget or a loan, or approve an agreement: never the answer to a citizen's question by name. */
+const NOT_LISTED = /degisiklik|butce|onay|uygun bulun|kurulus|teskilat|personel|gecici|ek odenek|borclanma|istikraz|baremler|protokol|\blaw\b/;
+
+/**
+ * Names of the principal statutes for the v3 prompt, sorted and without
+ * duplicates: laws only (no regulations), no amendment, budget, organisation
+ * or approval acts, no English originals.
+ */
+export function statuteNames(titles: { id: string; title: string }[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const { id, title } of titles) {
+    if (!id.startsWith("yasa-") && !id.startsWith("anayasa")) continue;
+    const name = title
+      .replace(/^\s*(?:\d+\/\d{4}\s+SAYILI|BÖLÜM\s+\d+|FASIL\s+\d+)\s+/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    const key = foldTr(name);
+    if (!name || name.length > 120 || NOT_LISTED.test(key) || byKey.has(key)) continue;
+    byKey.set(key, name);
+  }
+  return [...byKey.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([, name]) => name);
+}
 export const DEFAULT_REWRITE_PROMPT: RewritePrompt = "v1";
 /** The default prompt (kept for callers that predate versions). */
 export const REWRITE_INSTRUCTIONS = REWRITE_PROMPTS[DEFAULT_REWRITE_PROMPT];
@@ -95,6 +142,7 @@ export function parseRewrite(text: string): QueryRewrite | null {
 export const GEMINI_REWRITE_MODELS = {
   "gemini-lite": "gemini-3.5-flash-lite",
   "gemini-flash": "gemini-3.8-flash",
+  "gemini-helium": "gemini-helium",
 } as const;
 
 /**
@@ -120,7 +168,8 @@ export async function geminiRewriteText(
       contents: [{ role: "user", parts: [{ text: `Soru: ${question}` }] }],
       generationConfig: {
         maxOutputTokens: 1024,
-        thinkingConfig: { thinkingLevel: "MINIMAL" },
+        // 3.8 Flash refuses "minimal" (HTTP 400); Flash-Lite and Helium take it.
+        thinkingConfig: { thinkingLevel: /flash-lite|helium/.test(model) ? "MINIMAL" : "LOW" },
         responseMimeType: "application/json",
         responseJsonSchema: { type: "object", properties: { terms: list, laws: list }, required: ["terms", "laws"] },
       },

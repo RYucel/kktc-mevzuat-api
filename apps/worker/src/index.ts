@@ -7,6 +7,7 @@ import {
   geminiDecide,
   geminiRewriteText,
   GEMINI_REWRITE_MODELS,
+  rewriteInstructions,
   RERANK_MODEL,
   askInput,
   clefReranker,
@@ -301,7 +302,9 @@ function llmRewriter(
     async rewrite(question, options) {
       const asked = options?.model;
       const gemini =
-        geminiKey && (asked === "gemini-lite" || asked === "gemini-flash") ? GEMINI_REWRITE_MODELS[asked] : undefined;
+        geminiKey && asked && asked in GEMINI_REWRITE_MODELS
+          ? GEMINI_REWRITE_MODELS[asked as keyof typeof GEMINI_REWRITE_MODELS]
+          : undefined;
       const chosen = gemini ?? (asked === "20b" || asked === "120b" ? REWRITE_MODELS[asked] : model);
       const prompt = options?.prompt ?? DEFAULT_REWRITE_PROMPT;
       // The prompt version is part of the cache key ("v1" keeps the old keys).
@@ -327,7 +330,7 @@ function llmRewriter(
       }
       if (!allowed) throw new RewriteLimitError();
       if (gemini) {
-        const text = await geminiRewriteText(geminiKey!, gemini, REWRITE_PROMPTS[prompt], question.slice(0, 500), {
+        const text = await geminiRewriteText(geminiKey!, gemini, rewriteInstructions(prompt, options?.catalog), question.slice(0, 500), {
           signal: AbortSignal.timeout(REWRITE_TIMEOUT_MS),
         });
         return keep(text);

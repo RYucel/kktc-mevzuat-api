@@ -22,7 +22,7 @@ import { ANSWER_CANDIDATES, ANSWER_PASSAGES, CHILDREN_OPTIONS, LAW_PICK_OPTIONS,
 import { findTerms, TERM_HITS, type TermHit } from "./terms.js";
 import { categoryName } from "./categories.js";
 import { canonicalDocId, categoryDocuments, displayNames, documentCategories, isAmendment, legislationTitles, parentLaw, regulationsOf, STATUTE_ALIASES, supersededStatutes } from "./titles.js";
-import { resolveLawsDetailed, RewriteLimitError, titleMentions } from "./rewrite.js";
+import { resolveLawsDetailed, RewriteLimitError, statuteNames, titleMentions } from "./rewrite.js";
 import { reciprocalRankFusion, type SemanticHit, wantsSemantic } from "./semantic.js";
 import {
   baseArticleRef,
@@ -2060,7 +2060,12 @@ async function runRewrite(
 ): Promise<{ info: QueryRewriteInfo; concept: LegalConcept | null }> {
   const info: QueryRewriteInfo = { terms: [], laws: [], documents: [] };
   try {
-    const rewrite = await store.rewriter!.rewrite(params.q, { model: params.rewrite_model, prompt: params.rewrite_prompt });
+    let catalog: string[] | undefined;
+    if (params.rewrite_prompt === "v3") {
+      const superseded = await supersededStatutes(store);
+      catalog = statuteNames((await legislationTitles(store)).filter((t) => !superseded.has(t.id)));
+    }
+    const rewrite = await store.rewriter!.rewrite(params.q, { model: params.rewrite_model, prompt: params.rewrite_prompt, catalog });
     info.terms = rewrite.terms;
     info.laws = rewrite.laws;
     if (rewrite.cached) info.cached = true;

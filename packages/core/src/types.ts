@@ -155,7 +155,7 @@ export interface SearchParams {
   /** /v1/answer: rewrite the question into legal terms and statute names with an LLM (default true). */
   rewrite?: boolean;
   /** /v1/answer: rewrite prompt version ("v1" default, "v2"). */
-  rewrite_prompt?: "v1" | "v2";
+  rewrite_prompt?: "v1" | "v2" | "v3";
   /** /v1/answer: choose the statute first from statute cards, then the article (default false; measuring). */
   lawpick?: boolean;
   /**
@@ -200,7 +200,7 @@ export interface SearchParams {
   /** /v1/answer: only statute names that match a title in full boost the search and gate "high". */
   strong_laws?: boolean;
   /** /v1/answer: rewrite model ("20b" default, "120b" larger). */
-  rewrite_model?: "20b" | "120b" | "gemini-lite" | "gemini-flash";
+  rewrite_model?: "20b" | "120b" | "gemini-lite" | "gemini-flash" | "gemini-helium";
   /** /v1/answer: wait for the rewrite before the main search (slower; for measurement). */
   rewrite_wait?: boolean;
   /** Internal: receives what the rewriter returned. */
