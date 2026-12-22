@@ -1,0 +1,462 @@
+{
+  "_comment": "Mahkeme kararlarından türetilen bağımsız holdout seti (22 Ara 2026, ilk tur 30 soru). Yalnızca ölçüm içindir: sonuçlarına bakılarak ayar yapılmaz, kaçan sorulardan kural yazılmaz. Hâkimin sonucu dayandırdığı madde beklenen cevaptır; madde güncel metinden doğrulandı, must o maddeden birebirdir. Sorular API'ye sorulmadan yazıldı. dayanak: karardaki kısa bölüm (kararın özgün yazımıyla).",
+  "cases": [
+    {
+      "q": "Tarlada biçerdöver çalışırken kıvılcım sıçradı, komşumun ekini tutuşup kül oldu. Kusurum olmadığını ben mi göstermeliyim, o mu?",
+      "expect": "yasa-fasil-148",
+      "ref": "Madde 53",
+      "must": [
+        "ihmal bulunmadığını kanıtlama yükü"
+      ],
+      "karar_id": "karar-e-33-34-35-36-37-38-39-1-18277",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "33-39/1978",
+      "karar_no": null,
+      "tarih": "1978-12-06",
+      "dayanak": "ihmalkârlığın isbat yükümlülüğünü davacıdan almakta ve ihmalkârlığı olmadığını isbat etmek yükümlülüğünü davalıya vermektedir"
+    },
+    {
+      "q": "Bize bakan oğlumuzu trafik kazasında kaybettik. Çarpan sürücüden anne baba olarak para alabilir miyiz?",
+      "expect": "yasa-fasil-148",
+      "ref": "Madde 58",
+      "must": [
+        "ebeveyni ve çocuğu"
+      ],
+      "karar_id": "karar-e-62-2013-21535",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "62/2013",
+      "karar_no": "45/2016",
+      "tarih": "2016-12-06",
+      "dayanak": "Alt Mahkeme doğru olarak Yasanın 58(1)(b)maddesini takip ederek, öncelikle ailenin kaybını bir bütün olarak tespit etmiştir"
+    },
+    {
+      "q": "İki tanığın önünde borçlu olduğuma dair kâğıt imzaladım ama parayı hiç almadım. Mahkemede bunu söylesem kurtulur muyum?",
+      "expect": "yasa-fasil-149",
+      "ref": "Madde 80",
+      "must": [
+        "beyan edilen olguların kesin kanıtını oluşturur"
+      ],
+      "karar_id": "karar-e-29-1978-18275",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "29/1978",
+      "karar_no": null,
+      "tarih": "1978-12-05",
+      "dayanak": "mersum bir borç senedinin muhtevasının nihai ve kesin şahadet olarak kabul edilmesi gerekir"
+    },
+    {
+      "q": "Evimi satması için birine imza vermiştim, sonra vazgeçip iptal ettim. Alıcıya haber vermedim. Yaptığı satış beni bağlar mı?",
+      "expect": "yasa-fasil-149",
+      "ref": "Madde 168",
+      "must": [
+        "üçüncü kişilerin bilgisine gelmeden önce yürürlüğe girmez"
+      ],
+      "karar_id": "karar-e-126-2015-22053",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "126/2015",
+      "karar_no": "11/2021",
+      "tarih": "2021-04-16",
+      "dayanak": "vekâletnameyi sonlandırdıklarını Sözleşmeler Yasası’nın 168. maddesine uygun olarak 3. kişilere bildirmedikleri, sözleşme tarihi itibarıyla vekâletnamenin iptali işlemlerinin yürürlüğe girmediği"
+    },
+    {
+      "q": "Arkadaşımın kredisine ben de imza attım, banka ikimizi de mahkemeye verdi. Bankaya daha bir kuruş vermeden bu parayı arkadaşımdan isteyebilir miyim?",
+      "expect": "yasa-fasil-149",
+      "refs": [
+        "Madde 98",
+        "Madde 103"
+      ],
+      "must": [
+        "kefil, yüklendiği tüm yükümlülükleri ödemesi veya yerine getirmesi üzerine",
+        "haklı olarak ödediği herhangi bir para miktarını esas borçludan istirdat etme"
+      ],
+      "karar_id": "karar-e-150-2019-22208",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "150/2019",
+      "karar_no": "2/2023",
+      "tarih": "2023-01-10",
+      "dayanak": "kefalete istinaden bir ödemede bulunulmadan kefilin asıl borçludan talepte bulunma hakkı yoktur"
+    },
+    {
+      "q": "Dedem öldükten sonra malının kime kalacağını tek bir kâğıda yazmış, tanıklar da imzalamış ama kâğıdın bir yüzünde imza yok. Bu kâğıt geçerli mi?",
+      "expect": "yasa-fasil-195",
+      "ref": "Madde 23",
+      "must": [
+        "her sayfa vasiyetnameyi yapan kişi tarafından veya onun adına ve tanıklar tarafından imzalanmalı"
+      ],
+      "karar_id": "karar-e-39-1993-19045",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "39/1993",
+      "karar_no": "2/1994",
+      "tarih": "1994-01-31",
+      "dayanak": "bir vasiyetname bir yapraktan fazla olması halinde her yaprak hem vasiyeti yapan şahsın hem de şahitlerin imzasını taşıma zarureti içerdiği halde bir yapraktan oluşan bir vasiyette bunun böyle olmadığı kararına varırız"
+    },
+    {
+      "q": "Benden borç alan adam bana para vermemek için evini kardeşinin üstüne geçirdi. Bunu bozdurmak için aynı mahkeme dosyasından başvurabilir miyim?",
+      "expect": "yasa-fasil-62",
+      "ref": "Madde 4",
+      "alt": [
+        {
+          "expect": "yasa-fasil-62",
+          "ref": "Madde 3"
+        }
+      ],
+      "must": [
+        "Mahkemenin vereceği bir emir ile iptal edilebilir"
+      ],
+      "karar_id": "karar-e-32-1994-19061",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "32/1994",
+      "karar_no": "18/1994",
+      "tarih": "1994-11-23",
+      "dayanak": "aynı dava içerisinde yapılacak bir istida ile hileli mal devirlerine karşı müracaat yapılabileceği anlamı çıkmaktadır"
+    },
+    {
+      "q": "Patron beni haksız yere kovdu. Mahkemeye gitmek için en çok ne kadar bekleyebilirim?",
+      "expect": "yasa-22-1992",
+      "ref": "Madde 13",
+      "must": [
+        "yetmiş beş gün içinde yapılmazsa başvuru hakkı düşer"
+      ],
+      "karar_id": "karar-e-10-2014-21656",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "10/2014",
+      "karar_no": "44/2017",
+      "tarih": "2017-10-19",
+      "dayanak": "fesih bildiriminden itibaren 75 gün içerisinde mahkemeye müracaat edilmesi yasal zorunluluktur"
+    },
+    {
+      "q": "Fabrikada paketleme makinesinin bıçağı elimi kesti. Makinenin tehlikeli olduğu konusunda kimse beni uyarmamıştı. Patron sorumlu olur mu?",
+      "expect": "yasa-22-1992",
+      "ref": "Madde 54",
+      "must": [
+        "iş güvenliğini sağlamak için gerekli önlemleri almak"
+      ],
+      "karar_id": "karar-e-39-2013-21311",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "39/2013",
+      "karar_no": "13/2015",
+      "tarih": "2015-04-16",
+      "dayanak": "İş Güvenliği ile ilgili kurallar, 22/1992 sayılı İş Yasası’nda düzenlenmiştir. Bu husuları düzenleyen 54. madde aynen aşağıda olduğu gibidir"
+    },
+    {
+      "q": "Cep telefonu şirketi yıllar önce ödemediğim fatura için beni mahkemeye verdi. Kaç yıl geçince artık isteyemezler?",
+      "expect": "yasa-fasil-15",
+      "ref": "Madde 5",
+      "must": [
+        "altı yılın sona ermesi üzerine"
+      ],
+      "karar_id": "karar-e-116-2011-21220",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "116/2011",
+      "karar_no": "15/2014",
+      "tarih": "2014-05-30",
+      "dayanak": "GSM operatörü olarak faaliyetlerini yürüten Davacı Şirketin, Fasıl 15 madde 5 kapsamında (genel madde altında) değerlendirilmesi gerekmektedir"
+    },
+    {
+      "q": "Babam ölünce beni mirasçılar arasında göstermemişler, yıllar sonra öğrendim. Payımı istemek için kaç yılım var?",
+      "expect": "yasa-fasil-15",
+      "ref": "Madde 3",
+      "must": [
+        "on iki yılın sona ermesi üzerine"
+      ],
+      "karar_id": "karar-e-198-2018-22016",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "198/2018",
+      "karar_no": "40/2020",
+      "tarih": "2020-12-04",
+      "dayanak": "zaman aşımı süresi, Müstedinin mirasçılar arasında gösterilmediğini öğrendiği tarih olan 2007 yılından itibaren başlatılması gerektiğinden, Asli Celpnamenin dosyalandığı 27.10.2017 tarihinde 12 yıllık sürenin dolmadığı"
+    },
+    {
+      "q": "Kızım on sekizini geçti ama üniversitede okuyor. Benden ayrı yaşayan babası ona her ay para vermeye devam etmek zorunda mı?",
+      "expect": "yasa-1-1998",
+      "ref": "Madde 30",
+      "alt": [
+        {
+          "expect": "yasa-1-1998",
+          "ref": "Madde 44"
+        }
+      ],
+      "must": [
+        "çocuk on sekiz yaşını bitirmiş olsa dahi"
+      ],
+      "karar_id": "karar-e-12-2019-21959",
+      "mahkeme": "Yargıtay Aile",
+      "esas_no": "12/2019",
+      "karar_no": "5/2020",
+      "tarih": "2020-07-14",
+      "dayanak": "Yasa’nın 30(2)(Ç) maddesi ise bu yükümlülüğün çocuğun lisans eğitimi tamamlanana kadar süreceğini düzenlemiştir"
+    },
+    {
+      "q": "Eski kocam sürekli peşimde dolaşıyor ve durmadan telefon ediyor. Bana yaklaşmasını mahkeme yasaklayabilir mi?",
+      "expect": "yasa-1-1998",
+      "ref": "Madde 36",
+      "must": [
+        "mağdur olan taraf tek taraflı dilekçe ile Mahkemeye başvurarak koruma emri talep edebilir"
+      ],
+      "karar_id": "karar-e-1-2016-21511",
+      "mahkeme": "Yargıtay Aile",
+      "esas_no": "1/2016",
+      "karar_no": "2/2016",
+      "tarih": "2016-10-11",
+      "dayanak": "ilgili Yasa 36(1) maddesinde belirtilen hususlardan birisinin var olması şartını aramamış, var olma ihtimalinin mevcut olması halinde dahi Yargıca koruma emri ısdar etme yetkisi vermiştir"
+    },
+    {
+      "q": "Mahkeme biz ayrılırken oğlumuzu annesine vermişti. Şimdi benim yanımda kalmasını istiyorum, mahkemeden yeni bir emir alabilir miyim?",
+      "expect": "yasa-1-1998",
+      "ref": "Madde 32",
+      "must": [
+        "çocuklara ilişkin yeni bir emir verebilir"
+      ],
+      "karar_id": "karar-e-7-2012-21206",
+      "mahkeme": "Yargıtay Aile",
+      "esas_no": "7/2012",
+      "karar_no": "2/2014",
+      "tarih": "2014-04-16",
+      "dayanak": "1/98 sayılı Aile Yasası’nın 32. maddesinin, bazı koşullarda, boşanma sonucu çocuklarla ilgili verilmiş olan emirlerin değiştirebileceğine imkan tanıdığı anlaşılmaktadır"
+    },
+    {
+      "q": "Komşumla tarlalarımızın nerede bittiği konusunda anlaşamıyoruz. Doğrudan mahkemeye gidebilir miyim, yoksa önce tapu dairesine mi gitmeliyim?",
+      "expect": "yasa-fasil-224",
+      "ref": "Madde 58",
+      "must": [
+        "öncelikle Müdür tarafından karara bağlanır"
+      ],
+      "karar_id": "karar-e-191-2016-22167",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "191/2016",
+      "karar_no": "13/2022",
+      "tarih": "2022-09-20",
+      "dayanak": "Fasıl 224’ün 58(1) maddesi kapsamına giren bir sınır ihtilafı olduğuna göre, taraflar arasındaki ihtilafın da madde 58(1) kapsamında karara bağlanması gerekir"
+    },
+    {
+      "q": "Sosyal sigortadan ayrı olarak maaşımdan kesilip benim için biriktirilen para, brüt maaştan mı net maaştan mı hesaplanır? Patron düşük göstermiş.",
+      "expect": "yasa-34-1993",
+      "ref": "Madde 8",
+      "must": [
+        "müstahdemin brüt ücretinin en az %4"
+      ],
+      "karar_id": "karar-e-32-2022-23231",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "32/2022",
+      "karar_no": "28/2026",
+      "tarih": "2026-11-13",
+      "dayanak": "34/1993 sayılı İhtiyat Sandığı Yasası’nın 8. maddesine göre prim ve depozit miktarı brüt maaş üzerinden hesaplanmaktadır"
+    },
+    {
+      "q": "Polise gidip kendi attığım imza için \"sahte, ben atmadım\" dedim. Doğru olmadığı ortaya çıkarsa hapse girer miyim?",
+      "expect": "yasa-fasil-154",
+      "ref": "Madde 115",
+      "alt": [
+        {
+          "expect": "yasa-fasil-154",
+          "ref": "Madde 114"
+        }
+      ],
+      "must": [
+        "Hayali bir suç ile ilgili olarak herhangi bir polise kasten yalan bir ifade veren"
+      ],
+      "karar_id": "karar-e-24-25-2019-22058",
+      "mahkeme": "Yargıtay Ceza",
+      "esas_no": "24-25/2019",
+      "karar_no": "7/2021",
+      "tarih": "2021-06-02",
+      "dayanak": "polise vermiş olduğu ifadenin bilerek yalan bir ifade olduğu ve hayali bir suç içerdiği nedeniyle Sanığı aleyhine getirilen davadan suçlu bulup mahkûm etmesinde hata bulunmamaktadır"
+    },
+    {
+      "q": "Tanıdığımın bana sattığı yüzük meğer hırsızlık malıymış. Bunu bilmiyordum, yine de suçlu olur muyum?",
+      "expect": "yasa-fasil-154",
+      "ref": "Madde 306",
+      "alt": [
+        {
+          "expect": "yasa-fasil-154",
+          "ref": "Madde 309"
+        }
+      ],
+      "must": [
+        "herhangi bir eşyayı bilerek alan veya alıkoyan"
+      ],
+      "karar_id": "karar-e-46-47-1978-19277",
+      "mahkeme": "Yargıtay Ceza",
+      "esas_no": "46-47/1978",
+      "karar_no": null,
+      "tarih": "1979-02-28",
+      "dayanak": "yegâne karara bağlanacak hususun, sanığın dava konusu yüzüğü tasarrufuna alırken çalınmış olduğunu bilip bilmediği olduğunu"
+    },
+    {
+      "q": "Sit alanındaki yerime kimseye sormadan küçük bir tesis yaptım. Kötü bir niyetim yoktu, yine de suç işlemiş olur muyum?",
+      "expect": "yasa-60-1994",
+      "ref": "Madde 11",
+      "must": [
+        "her çeşit geçici veya kalıcı inşai ve"
+      ],
+      "karar_id": "karar-e-100-13-2016-21448",
+      "mahkeme": "Yargıtay Ceza",
+      "esas_no": "100/2015, 13/2016",
+      "karar_no": "6/2016",
+      "tarih": "2016-04-20",
+      "dayanak": "bu tür suçlarda niyet unsuru aranmamakta, hangi amaçla olursa olsun, Yasanın 11. maddesine aykırı davrananların suç işleyecekleri öngörülmektedir"
+    },
+    {
+      "q": "Otelimizin minibüsüyle müşterileri her gün çarşıya götürüp getiriyoruz, para almıyoruz. Bunun için yine de ruhsat gerekir mi?",
+      "expect": "yasa-50-2000",
+      "ref": "Madde 16",
+      "must": [
+        "Ücret karşılığı olsun veya olmasın"
+      ],
+      "karar_id": "karar-e-13-2011-20919",
+      "mahkeme": "Yargıtay Ceza",
+      "esas_no": "13/2011",
+      "karar_no": "16/2011",
+      "tarih": "2011-10-24",
+      "dayanak": "16. madde altında izin almadan yolcu taşıması veya hotelden aldığı yolcuları ücretsiz olarak taşıması kanunsuzdur"
+    },
+    {
+      "q": "Polis evime girip paramı götürdü. Dosya bitmeden paramı geri isteyebilir miyim, buna kim karar verir?",
+      "expect": "yasa-fasil-155",
+      "ref": "Madde 32",
+      "must": [
+        "herhangi bir cezai işlem için gerekli olmadığı kanısına vardığı takdirde"
+      ],
+      "karar_id": "karar-e-33-2021-22325",
+      "mahkeme": "Yargıtay Ceza",
+      "esas_no": "33/2021",
+      "karar_no": "4/2024",
+      "tarih": "2024-02-14",
+      "dayanak": "Fasıl 155 madde 32(3) tahtında Yargıç, arama müzekkeresi ile zaptolunan bir eşyanın, ancak herhangi bir cezai işlem için gerekli olmadığı kanısına vardığı takdirde"
+    },
+    {
+      "q": "Bir gazetenin internet sitesi, sandığa gitmemize birkaç gün kala okurlarına kime oy vereceklerini sorup sonucu gösterebilir mi?",
+      "expect": "yasa-5-1976",
+      "ref": "Madde 65",
+      "must": [
+        "oy verme gününden en az on beş gün öncesine kadar yayımlanabilir"
+      ],
+      "karar_id": "karar-e-167-2020-2020-22854",
+      "mahkeme": "Yüksek Seçim Kurulu",
+      "esas_no": "167/2020",
+      "karar_no": "167/2020",
+      "tarih": "2020-10-13",
+      "dayanak": "madde 65(3) gereğince 26/9/2020’den"
+    },
+    {
+      "q": "Oyların yanlış sayıldığını düşünüyorum. Elimde kanıt yokken yeniden sayılmasını istersem dilekçeme bakarlar mı?",
+      "expect": "yasa-5-1976",
+      "ref": "Madde 150",
+      "must": [
+        "delil ve gerekçe gösteremeyenlerin itirazları incelenmez"
+      ],
+      "karar_id": "karar-e-158-2022-23088",
+      "mahkeme": "Yüksek Seçim Kurulu",
+      "esas_no": "158/2022",
+      "karar_no": "158/2022",
+      "tarih": "2022-12-27",
+      "dayanak": "Madde 150 itiraz şeklini belirler"
+    },
+    {
+      "q": "Mahalle ihtiyar heyetine girmeye hak kazanan kişi görevi istemezse yerine kim geçer?",
+      "expect": "yasa-5-1976",
+      "ref": "Madde 14",
+      "must": [
+        "seçilemeyenler arasından en çok oyu alan kişi seçilmiş olur"
+      ],
+      "karar_id": "karar-e-162-2022-23091",
+      "mahkeme": "Yüksek Seçim Kurulu",
+      "esas_no": "162/2022",
+      "karar_no": "162/2022",
+      "tarih": "2022-12-29",
+      "dayanak": "İhtiyar Heyeti Üyesinin görevden vazgeçmesi halinde uygulanacak tek yöntem madde 14’de yer alan yöntemdir"
+    },
+    {
+      "q": "Belediye meclisi için verilen listede neredeyse hiç kadın yoksa bu liste iptal edilebilir mi, en az kaç kadın olmalı?",
+      "expect": "yasa-49-2015",
+      "ref": "Madde 28",
+      "must": [
+        "her cinsiyetten en az % 30 (yüzde otuz) oranında aday gösterirler"
+      ],
+      "karar_id": "karar-e-31-2018-2018-22875",
+      "mahkeme": "Yüksek Seçim Kurulu",
+      "esas_no": "31/2018",
+      "karar_no": "31/2018",
+      "tarih": "2018-05-30",
+      "dayanak": "28(2) maddesinde yer alan cinsiyet kotasına uymadığından"
+    },
+    {
+      "q": "Belediyeye kararını düzeltmesi için yazı yazdım. Cevap beklerken mahkemeye gitme sürem işlemeye devam ediyor mu?",
+      "expect": "yasa-27-2013",
+      "ref": "Madde 21",
+      "must": [
+        "başvuru dava açma süresini durdurur"
+      ],
+      "karar_id": "karar-e-170-2016-21981",
+      "mahkeme": "Yüksek İdare Mahkemesi",
+      "esas_no": "170/2016",
+      "karar_no": "16/2020",
+      "tarih": "2020-09-10",
+      "dayanak": "Bu sürenin, Yasa gereği, hak düşürücü süreyi durduran bir devre olduğu açık bir gerçekliktir"
+    },
+    {
+      "q": "Evimizin yanına pis su arıtma tesisi için ruhsat verildi, mahallede kimseye sorulmadı. Bu ruhsatı mahkemede iptal ettirebilir miyiz?",
+      "expect": "yasa-27-2013",
+      "ref": "Madde 11",
+      "must": [
+        "özel kişilerin tamamına açık danışma toplantıları düzenlenmeden idari işlem yapılamaz"
+      ],
+      "karar_id": "karar-e-254-2014-21305",
+      "mahkeme": "Yüksek İdare Mahkemesi",
+      "esas_no": "254/2014",
+      "karar_no": "8/2015",
+      "tarih": "2015-04-14",
+      "dayanak": "bölgede ikamet eden özel kişilerin tamamına açık danışma toplantısı düzenlenmediği nedeniyle bu ruhsatın hükümsüz ve/veya etkisiz olduğuna"
+    },
+    {
+      "q": "Cezası bitmeden dışarı çıkan biri o sırada yeni bir suç işlerse, mahkûmiyeti daha sonra gelse bile tekrar cezaevine konur mu?",
+      "expect": "tuzuk-sartli-tahliye-tuzugu",
+      "ref": "Madde 7",
+      "must": [
+        "başka bir suç işlemesi ve Mahkum olması halinde"
+      ],
+      "karar_id": "karar-e-18-2014-21259",
+      "mahkeme": "Yargıtay Asli Yetki",
+      "esas_no": "18/2014",
+      "karar_no": "5/2014",
+      "tarih": "2014-08-08",
+      "dayanak": "madde 7/1)’de öngörülen, hükümlünün şartlı tahliye süresi içerisinde suç işlemesidir"
+    },
+    {
+      "q": "Karşı tarafın yazdığı e-postaları mahkemede delil olarak kullanabilir miyim?",
+      "expect": "yasa-fasil-9",
+      "refs": [
+        "Madde 5",
+        "Madde 5A"
+      ],
+      "must": [
+        "işleminde şahadet olarak kabul edilir"
+      ],
+      "karar_id": "karar-e-7-2019-21812",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "7/2019",
+      "karar_no": "8/2019",
+      "tarih": "2019-03-19",
+      "dayanak": "Şahadet Yasası’nın 5A maddesinden açıkça anlaşıldığı gibi, bilgisayardan elde edilen dokümanlar delil olarak kullanılabilmekte, mahkemeye ibraz edilebilmektedir"
+    },
+    {
+      "q": "Devlet bir proje için arsamı benden aldı ama yıllardır o projeyi yapmadı. Arsamı geri isteyebilir miyim?",
+      "expect": "anayasa-kktc-anayasasi",
+      "ref": "Madde 41",
+      "alt": [
+        {
+          "expect": "yasa-15-1962",
+          "ref": "Madde 15"
+        }
+      ],
+      "must": [
+        "üç yıl içinde gerçekleşmediği takdirde"
+      ],
+      "karar_id": "karar-e-8-2000-17805",
+      "mahkeme": "Anayasa Mahkemesi",
+      "esas_no": "8/2000",
+      "karar_no": "4/2000",
+      "tarih": "2000-12-21",
+      "dayanak": "kamulaştırma amacının, Anayasanın 41(3) maddesinde yer alan üç yıl içinde “gerçekleşmediği” şeklinde yorumlanamıyacağına"
+    }
+  ]
+}

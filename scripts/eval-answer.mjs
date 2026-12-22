@@ -6,7 +6,8 @@
 //   VARIANTS  comma list of query-string variants, each compared on the same
 //             questions (default "passages=3", the live settings). Compare a
 //             change in one run: "statute_first=0,passages=3".
-//   SETS      questions, keywords (default "questions")
+//   SETS      questions, keywords, probe, holdout, holdout2, kararlar (default
+//             "questions"; the last three only once a change is decided)
 //   OUT       JSON report path (default eval-answer.json)
 //
 // For each question the top quote is checked against the expected statute
@@ -44,6 +45,10 @@ if (sets.includes("keywords")) cases.push(...load("eval-keywords.json").map((c) 
 if (sets.includes("holdout")) cases.push(...load("eval-holdout.json").map((c) => ({ ...c, set: c.set ? `holdout-${c.set}` : "holdout" })));
 // Second holdout (22 Nov 2026), same rules.
 if (sets.includes("holdout2")) cases.push(...load("eval-holdout2.json").map((c) => ({ ...c, set: "holdout2" })));
+// Third holdout (22 Dec 2026): questions built from court decisions, each
+// expecting the article the judge based the result on. Measured only on
+// request, never used to tune, and no rule is written from its misses.
+if (sets.includes("kararlar")) cases.push(...load("eval-kararlar.json").map((c) => ({ ...c, set: "kararlar" })));
 // Reliability probe (30 Nov 2026): the failure kinds found that day, by set.
 if (sets.includes("probe")) cases.push(...load("eval-probe.json").map((c) => ({ ...c, set: `probe-${c.set ?? "other"}` })));
 const seen = new Set();
