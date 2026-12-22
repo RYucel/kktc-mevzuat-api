@@ -4,6 +4,10 @@
 //
 //   BASE=https://... ADMIN_TOKEN=... PROMPTS=v1,v2 node scripts/eval-rewrite.mjs
 //
+// PROMPTS entries are "v1" (default model) or "gemini-lite:v2" (model:prompt).
+// SET names the question file (eval-<SET>.json, default "questions"); the
+// locked holdout sets are refused, so no prompt is tuned on them.
+//
 // Uses GET /admin/rewrite (admin token; counted on the admin LLM budget).
 // New prompt versions call the LLM once per question; repeats are cached.
 
@@ -12,11 +16,14 @@ import { readFileSync, appendFileSync } from "node:fs";
 const base = (process.env.BASE ?? "http://localhost:8787").replace(/\/$/, "");
 const token = process.env.ADMIN_TOKEN ?? "";
 const prompts = (process.env.PROMPTS || "v1,v2").split(",").map((p) => p.trim()).filter(Boolean);
-const cases = JSON.parse(readFileSync(new URL("./eval-questions.json", import.meta.url), "utf8")).cases.filter((c) => !c.unanswerable);
-const expected = (c) => [c.expect, ...(c.alt ?? []).map((a) => a.expect)];
+const set = process.env.SET || "questions";
+if (!["questions", "probe", "keywords", "gelistirme"].includes(set)) throw new Error(`SET=${set}: yalnızca questions, probe, keywords, gelistirme`);
+const cases = JSON.parse(readFileSync(new URL(`./eval-${set}.json`, import.meta.url), "utf8")).cases.filter((c) => !c.unanswerable);
+const expected = (c) => [c.expect, ...(c.alt ?? []).map((a) => a?.expect).filter(Boolean)];
 
-async function rewrite(q, prompt) {
-  const url = `${base}/admin/rewrite?q=${encodeURIComponent(q)}&prompt=${prompt}`;
+async function rewrite(q, spec) {
+  const [model, prompt] = spec.includes(":") ? spec.split(":") : ["", spec];
+  const url = `${base}/admin/rewrite?q=${encodeURIComponent(q)}&prompt=${prompt}${model ? `&model=${model}` : ""}`;
   for (let attempt = 0; ; attempt++) {
     const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
     if (response.ok) return response.json();
@@ -36,6 +43,7 @@ for (const c of cases) {
       const docs = info.documents ?? [];
       const strong = info.strong_documents ?? [];
       row.by[prompt] = {
+        terms: info.terms,
         laws: info.laws,
         docs,
         strong,
@@ -64,11 +72,11 @@ for (const prompt of prompts) {
   md.push(`| ${prompt} | ${count("hit")}/${n} | ${count("strong_hit")}/${n} | ${count("unrelated")}/${n} | ${count("strong_unrelated")}/${n} | ${count("empty")}/${n} | ${rows.filter((r) => r.by[prompt]?.error).length} |`);
 }
 for (const prompt of prompts) {
-  md.push("", `### ${prompt}: adlar ve çözüm (beklenen bulunmayanlar)`, "", "| Soru | Beklenen | LLM adları | Çözülen (güçlü*) |", "|---|---|---|---|");
+  md.push("", `### ${prompt}: adlar ve çözüm (beklenen bulunmayanlar)`, "", "| Soru | Beklenen | Terimler | LLM adları | Çözülen (güçlü*) |", "|---|---|---|---|---|");
   for (const r of rows) {
     const x = r.by[prompt];
     if (!x || x.error || x.hit) continue;
-    md.push(`| ${r.q} | ${r.expect} | ${JSON.stringify(x.laws ?? [])} | ${x.docs.map((d) => (x.strong.includes(d) ? `${d}*` : d)).join(", ") || "–"} |`);
+    md.push(`| ${r.q} | ${r.expect} | ${(x.terms ?? []).join(", ")} | ${JSON.stringify(x.laws ?? [])} | ${x.docs.map((d) => (x.strong.includes(d) ? `${d}*` : d)).join(", ") || "–"} |`);
   }
 }
 const text = md.join("\n");

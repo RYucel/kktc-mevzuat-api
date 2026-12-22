@@ -26,8 +26,12 @@ export class RewriteLimitError extends Error {
   }
 }
 
+/** Rewrite models a request may ask for (rewrite_model=); the gemini ones only with the admin token. */
+export const REWRITE_MODEL_NAMES = ["20b", "120b", "gemini-lite", "gemini-flash"] as const;
+export type RewriteModel = (typeof REWRITE_MODEL_NAMES)[number];
+
 export interface QueryRewriter {
-  rewrite(question: string, options?: { model?: "20b" | "120b"; prompt?: RewritePrompt }): Promise<QueryRewrite>;
+  rewrite(question: string, options?: { model?: RewriteModel; prompt?: RewritePrompt }): Promise<QueryRewrite>;
 }
 
 const PROMPT_V1 = [
@@ -85,6 +89,49 @@ export function parseRewrite(text: string): QueryRewrite | null {
       .slice(0, max);
   const result = { terms: list((data as { terms?: unknown }).terms, 8), laws: list((data as { laws?: unknown }).laws, 3) };
   return result.terms.length || result.laws.length ? result : null;
+}
+
+/** Gemini model ids by rewrite_model name. */
+export const GEMINI_REWRITE_MODELS = {
+  "gemini-lite": "gemini-3.5-flash-lite",
+  "gemini-flash": "gemini-3.8-flash",
+} as const;
+
+/**
+ * One rewrite with Google's generateContent, as the model's text. gpt-oss-20b
+ * wrote nonsense for most everyday-language questions ("gilâz irtibat",
+ * "Kohlenbauverordnung"; development set, 22 Dec 2026). The key goes in a
+ * header, never in the URL. https://ai.google.dev/api/generate-content
+ */
+export async function geminiRewriteText(
+  apiKey: string,
+  model: string,
+  instructions: string,
+  question: string,
+  options: { signal?: AbortSignal; fetcher?: typeof fetch } = {},
+): Promise<string> {
+  const list = { type: "array", items: { type: "string" } };
+  const response = await (options.fetcher ?? fetch)(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+    signal: options.signal,
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: instructions }] },
+      contents: [{ role: "user", parts: [{ text: `Soru: ${question}` }] }],
+      generationConfig: {
+        maxOutputTokens: 1024,
+        thinkingConfig: { thinkingLevel: "MINIMAL" },
+        responseMimeType: "application/json",
+        responseJsonSchema: { type: "object", properties: { terms: list, laws: list }, required: ["terms", "laws"] },
+      },
+    }),
+  });
+  if (!response.ok) throw new Error(`Gemini rewrite ${response.status}: ${(await response.text()).slice(0, 200)}`);
+  const data = (await response.json()) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+  return (data.candidates?.[0]?.content?.parts ?? [])
+    .filter((part) => !part.thought && typeof part.text === "string")
+    .map((part) => part.text)
+    .join("");
 }
 
 const GENERIC = new Set([

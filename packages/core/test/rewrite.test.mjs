@@ -87,3 +87,22 @@ test("a law beats a regulation that carries the law's title (tuzuk-201-2020)", (
   ];
   assert.deepEqual(resolveLawsDetailed(t, ["Katma Değer Vergisi Yasası"]), [{ id: "yasa-47-1992", strong: true }]);
 });
+
+test("geminiRewriteText keeps the key out of the URL and skips thoughts", async () => {
+  const { geminiRewriteText } = await import("../.test-build/rewrite.js");
+  let sent;
+  const fetcher = async (url, init) => {
+    sent = { url, init };
+    const parts = [{ text: "düşünce", thought: true }, { text: '{"terms":["zamanaşımı"],' }, { text: '"laws":["Zamanaşımı Yasası"]}' }];
+    return new Response(JSON.stringify({ candidates: [{ content: { parts } }] }), { status: 200 });
+  };
+  const text = await geminiRewriteText("KEY", "gemini-3.5-flash-lite", "yönerge", "soru?", { fetcher });
+  assert.deepEqual(parseRewrite(text), { terms: ["zamanaşımı"], laws: ["Zamanaşımı Yasası"] });
+  assert.equal(sent.url.includes("KEY"), false);
+  assert.equal(sent.init.headers["x-goog-api-key"], "KEY");
+  assert.match(sent.init.body, /Soru: soru\?/);
+  await assert.rejects(
+    geminiRewriteText("K", "m", "i", "q", { fetcher: async () => new Response("quota", { status: 429 }) }),
+    /429/,
+  );
+});

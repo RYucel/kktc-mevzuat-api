@@ -5,6 +5,8 @@ import {
   pairReranker,
   fallbackReranker,
   geminiDecide,
+  geminiRewriteText,
+  GEMINI_REWRITE_MODELS,
   RERANK_MODEL,
   askInput,
   clefReranker,
@@ -286,23 +288,50 @@ async function writeRewriteCache(db: D1Database, model: string, q: string, terms
   }
 }
 
-function llmRewriter(ai: Ai, db: D1Database, model: string, limit: number, key: string): QueryRewriter {
+function llmRewriter(
+  ai: Ai,
+  db: D1Database,
+  model: string,
+  limit: number,
+  key: string,
+  /** Google key, passed for admin requests only: a public caller cannot spend it with rewrite_model=gemini-*. */
+  geminiKey?: string,
+): QueryRewriter {
   return {
     async rewrite(question, options) {
-      const chosen = options?.model ? REWRITE_MODELS[options.model] : model;
+      const asked = options?.model;
+      const gemini =
+        geminiKey && (asked === "gemini-lite" || asked === "gemini-flash") ? GEMINI_REWRITE_MODELS[asked] : undefined;
+      const chosen = gemini ?? (asked === "20b" || asked === "120b" ? REWRITE_MODELS[asked] : model);
       const prompt = options?.prompt ?? DEFAULT_REWRITE_PROMPT;
       // The prompt version is part of the cache key ("v1" keeps the old keys).
       const cacheModel = prompt === "v1" ? chosen : `${chosen}#${prompt}`;
       const cacheKey = rewriteCacheKey(question);
       const hit = await readRewriteCache(db, cacheModel, cacheKey);
       if (hit) return hit;
+      const keep = async (text: string) => {
+        const parsed = parseRewrite(text);
+        if (!parsed) throw new Error(`rewrite unparsable: ${text.slice(0, 200)}`);
+        try {
+          await writeRewriteCache(db, cacheModel, cacheKey, parsed.terms, parsed.laws);
+        } catch (error) {
+          console.warn("rewrite cache write failed:", error instanceof Error ? error.message : error);
+        }
+        return parsed;
+      };
       let allowed: boolean;
       try {
-        allowed = await takeDaily(db, key, limit);
+        allowed = await takeDaily(db, gemini ? `${key}-gemini` : key, limit);
       } catch (error) {
         throw new Error(`rewrite counter unavailable: ${error instanceof Error ? error.message : String(error)}`);
       }
       if (!allowed) throw new RewriteLimitError();
+      if (gemini) {
+        const text = await geminiRewriteText(geminiKey!, gemini, REWRITE_PROMPTS[prompt], question.slice(0, 500), {
+          signal: AbortSignal.timeout(REWRITE_TIMEOUT_MS),
+        });
+        return keep(text);
+      }
       const run = ai.run(chosen as Parameters<Ai["run"]>[0], {
         instructions: REWRITE_PROMPTS[prompt],
         input: `Soru: ${question.slice(0, 500)}`,
@@ -310,14 +339,7 @@ function llmRewriter(ai: Ai, db: D1Database, model: string, limit: number, key: 
       } as never);
       const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("rewrite timeout")), REWRITE_TIMEOUT_MS));
       const output = await Promise.race([run, timeout]);
-      const parsed = parseRewrite(modelText(output));
-      if (!parsed) throw new Error(`rewrite unparsable: ${modelText(output).slice(0, 200)}`);
-      try {
-        await writeRewriteCache(db, cacheModel, cacheKey, parsed.terms, parsed.laws);
-      } catch (error) {
-        console.warn("rewrite cache write failed:", error instanceof Error ? error.message : error);
-      }
-      return parsed;
+      return keep(modelText(output));
     },
   };
 }
@@ -646,7 +668,7 @@ export default {
       : Number(env.REWRITE_DAILY_LIMIT ?? DEFAULT_REWRITE_DAILY_LIMIT);
     const rewriter =
       env.AI && env.REWRITE !== "off" && rewriteLimit > 0
-        ? llmRewriter(env.AI, env.DB, env.REWRITE_MODEL ?? DEFAULT_REWRITE_MODEL, rewriteLimit, admin ? "llm-admin" : "llm")
+        ? llmRewriter(env.AI, env.DB, env.REWRITE_MODEL ?? DEFAULT_REWRITE_MODEL, rewriteLimit, admin ? "llm-admin" : "llm", admin ? env.GEMINI_API_KEY : undefined)
         : undefined;
     const store = new D1Store(env.DB, semantic, rerank, rewriter, questions);
     const app = createApp({
