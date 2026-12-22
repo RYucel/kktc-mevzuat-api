@@ -28,7 +28,13 @@ jobs:
         run: |
           kaggle kernels pull "$KERNEL" -p nb -m
           kaggle kernels status "$KERNEL" | tee nb/status.txt
-          ls -la nb
+          # Son turun çıktısı ve günlüğü (hata ayıklamak için); büyük veri dosyaları alınmaz.
+          mkdir -p nb/output
+          kaggle kernels output "$KERNEL" -p nb/output --file-pattern '.*\.(log|txt|json)$' >/dev/null 2>&1 \
+            || kaggle kernels output "$KERNEL" -p nb/output >/dev/null 2>&1 || true
+          find nb/output -type f -size +20M -delete
+          ls -laR nb | head -50
+          for f in nb/output/*.log; do [ -f "$f" ] && { echo "== $f"; tail -c 6000 "$f"; }; done || true
       - uses: actions/upload-artifact@v4
         with:
           name: kaggle-notebook
