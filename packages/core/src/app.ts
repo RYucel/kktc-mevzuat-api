@@ -288,7 +288,7 @@ export function createApp({ store, runtime = "unknown", vectors, adminToken, dec
       focus_two: ["1", "true", "yes"].includes((c.req.query("focus2") ?? "").toLowerCase()),
       focus_any: !["0", "false", "no"].includes((c.req.query("focus_any") ?? "").toLowerCase()),
       focus_none: !["0", "false", "no"].includes((c.req.query("focus_none") ?? "").toLowerCase()),
-      title_mentions: ["1", "true", "yes"].includes((c.req.query("mentions") ?? "").toLowerCase()),
+      title_mentions: !["0", "false", "no"].includes((c.req.query("mentions") ?? "").toLowerCase()),
       stem: ["1", "true", "yes"].includes((c.req.query("stem") ?? "").toLowerCase()),
       window: !["0", "false", "no"].includes((c.req.query("window") ?? "").toLowerCase()),
       window_semantic: (c.req.query("window") ?? "").toLowerCase() === "semantic",

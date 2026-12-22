@@ -809,7 +809,7 @@ export async function searchDocuments(
  * 17 of 30. Callers may still turn each off (quote_chars=200..., quote_pick=0,
  * children=0).
  */
-export const ANSWER_DEFAULTS = { quote_chars: 900, quote_pick: true, children: true } as const;
+export const ANSWER_DEFAULTS = { quote_chars: 900, quote_pick: true, children: true, title_mentions: true } as const;
 
 export async function answerQuestion(
   store: Store,
@@ -821,6 +821,7 @@ export async function answerQuestion(
     quote_chars: requested.quote_chars ?? ANSWER_DEFAULTS.quote_chars,
     quote_pick: requested.quote_pick ?? ANSWER_DEFAULTS.quote_pick,
     children: requested.children ?? ANSWER_DEFAULTS.children,
+    title_mentions: requested.title_mentions ?? ANSWER_DEFAULTS.title_mentions,
   };
   const limit = Math.min(5, Math.max(1, params.limit));
   const reranker = params.rerank !== false && wantsRerank(params.q, params.mode) ? store.rerank : undefined;

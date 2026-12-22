@@ -99,9 +99,10 @@ export interface SearchParams {
   focus_none?: boolean;
   /**
    * /v1/answer: also boost statutes the question names itself (every word of
-   * the title starts a word of the question; see titleMentions). Default false
-   * until measured (21 Dec 2026: the Hal Hakem Heyeti Tüzüğü never reached the
-   * candidates because the rewrite named other laws).
+   * the title starts a word of the question; see titleMentions). Default true;
+   * mentions=0 turns it off. Measured 22 Dec 2026, 214 questions, Gemini: no
+   * question lost; the Hal Hakem Heyeti Tüzüğü now reaches the candidates, so a
+   * wrong answer went from high to low (high and wrong 5/77 -> 4/76).
    */
   title_mentions?: boolean;
   /** /v1/answer: show Clef the part of each article that matches the question (default true). */
