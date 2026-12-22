@@ -106,3 +106,32 @@ test("geminiRewriteText keeps the key out of the URL and skips thoughts", async 
     /429/,
   );
 });
+
+test("v3 lists the principal statutes, not amendments, budgets or regulations", async () => {
+  const { statuteNames, rewriteInstructions } = await import("../.test-build/rewrite.js");
+  const names = statuteNames([
+    { id: "yasa-fasil-149", title: "Sözleşmeler Yasası" },
+    { id: "yasa-fasil-154", title: "BÖLÜM 154 CEZA YASASI" },
+    { id: "yasa-154", title: "Criminal Code Law" },
+    { id: "yasa-7-1979", title: "7/1979 SAYILI KAMU GÖREVLİLERİ YASASI" },
+    { id: "yasa-1-2020", title: "2020 Mali Yılı Bütçe Yasası" },
+    { id: "yasa-2-2020", title: "Sözleşmeler (Değişiklik) Yasası" },
+    { id: "yasa-9-9999", title: "Sözleşmeler  Yasası" },
+    { id: "tuzuk-1-2020", title: "Av Tüzüğü" },
+  ]);
+  assert.deepEqual(names, ["CEZA YASASI", "KAMU GÖREVLİLERİ YASASI", "Sözleşmeler Yasası"]);
+  assert.match(rewriteInstructions("v3", names), /Yasalar:\nCEZA YASASI\n/);
+  assert.equal(rewriteInstructions("v1", names), REWRITE_PROMPTS.v1);
+});
+
+test("Flash-Lite thinks minimally, 3.8 Flash at low (it refuses minimal)", async () => {
+  const { geminiRewriteText } = await import("../.test-build/rewrite.js");
+  const levels = [];
+  const fetcher = async (_url, init) => {
+    levels.push(JSON.parse(init.body).generationConfig.thinkingConfig.thinkingLevel);
+    return new Response("{}", { status: 200 });
+  };
+  await geminiRewriteText("K", "gemini-3.5-flash-lite", "i", "q", { fetcher });
+  await geminiRewriteText("K", "gemini-3.8-flash", "i", "q", { fetcher });
+  assert.deepEqual(levels, ["MINIMAL", "LOW"]);
+});

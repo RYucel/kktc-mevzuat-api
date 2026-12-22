@@ -262,7 +262,7 @@ export function createApp({ store, runtime = "unknown", vectors, adminToken, dec
       rewrite: !["0", "false", "no"].includes((c.req.query("rewrite") ?? "").toLowerCase()),
       rewrite_model: REWRITE_MODEL_NAMES.find((m) => m === (c.req.query("rewrite_model") ?? "").toLowerCase()),
       rewrite_wait: ["1", "true", "yes"].includes((c.req.query("rewrite_wait") ?? "").toLowerCase()),
-      rewrite_prompt: (["v1", "v2"] as const).find((v) => v === (c.req.query("rewrite_prompt") ?? "").toLowerCase()),
+      rewrite_prompt: (["v1", "v2", "v3"] as const).find((v) => v === (c.req.query("rewrite_prompt") ?? "").toLowerCase()),
       strong_laws: ["1", "true", "yes"].includes((c.req.query("strong") ?? "").toLowerCase()),
       rewrite_laws: !["0", "false", "no"].includes((c.req.query("laws") ?? "").toLowerCase()),
       doc_ids: documentParam(c.req.query("document_id")),
@@ -563,7 +563,7 @@ export function createApp({ store, runtime = "unknown", vectors, adminToken, dec
     if (!q.trim()) throw new ApiError(400, "missing_query", "q zorunludur.");
     const info = await rewriteQuestion(store, {
       q,
-      rewrite_prompt: (["v1", "v2"] as const).find((v) => v === (c.req.query("prompt") ?? "").toLowerCase()),
+      rewrite_prompt: (["v1", "v2", "v3"] as const).find((v) => v === (c.req.query("prompt") ?? "").toLowerCase()),
       rewrite_model: REWRITE_MODEL_NAMES.find((m) => m === (c.req.query("model") ?? "").toLowerCase()),
       limit: 1,
       offset: 0,

@@ -7,6 +7,7 @@ import {
   geminiDecide,
   geminiRewriteText,
   GEMINI_REWRITE_MODELS,
+  rewriteInstructions,
   RERANK_MODEL,
   askInput,
   clefReranker,
@@ -327,7 +328,7 @@ function llmRewriter(
       }
       if (!allowed) throw new RewriteLimitError();
       if (gemini) {
-        const text = await geminiRewriteText(geminiKey!, gemini, REWRITE_PROMPTS[prompt], question.slice(0, 500), {
+        const text = await geminiRewriteText(geminiKey!, gemini, rewriteInstructions(prompt, options?.catalog), question.slice(0, 500), {
           signal: AbortSignal.timeout(REWRITE_TIMEOUT_MS),
         });
         return keep(text);

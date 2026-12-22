@@ -155,7 +155,7 @@ export interface SearchParams {
   /** /v1/answer: rewrite the question into legal terms and statute names with an LLM (default true). */
   rewrite?: boolean;
   /** /v1/answer: rewrite prompt version ("v1" default, "v2"). */
-  rewrite_prompt?: "v1" | "v2";
+  rewrite_prompt?: "v1" | "v2" | "v3";
   /** /v1/answer: choose the statute first from statute cards, then the article (default false; measuring). */
   lawpick?: boolean;
   /**
