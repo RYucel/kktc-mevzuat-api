@@ -133,5 +133,6 @@ test("Flash-Lite thinks minimally, 3.8 Flash at low (it refuses minimal)", async
   };
   await geminiRewriteText("K", "gemini-3.5-flash-lite", "i", "q", { fetcher });
   await geminiRewriteText("K", "gemini-3.8-flash", "i", "q", { fetcher });
-  assert.deepEqual(levels, ["MINIMAL", "LOW"]);
+  await geminiRewriteText("K", "gemini-helium", "i", "q", { fetcher });
+  assert.deepEqual(levels, ["MINIMAL", "LOW", "MINIMAL"]);
 });

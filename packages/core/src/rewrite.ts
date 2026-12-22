@@ -27,7 +27,7 @@ export class RewriteLimitError extends Error {
 }
 
 /** Rewrite models a request may ask for (rewrite_model=); the gemini ones only with the admin token. */
-export const REWRITE_MODEL_NAMES = ["20b", "120b", "gemini-lite", "gemini-flash"] as const;
+export const REWRITE_MODEL_NAMES = ["20b", "120b", "gemini-lite", "gemini-flash", "gemini-helium"] as const;
 export type RewriteModel = (typeof REWRITE_MODEL_NAMES)[number];
 
 export interface QueryRewriter {
@@ -142,6 +142,7 @@ export function parseRewrite(text: string): QueryRewrite | null {
 export const GEMINI_REWRITE_MODELS = {
   "gemini-lite": "gemini-3.5-flash-lite",
   "gemini-flash": "gemini-3.8-flash",
+  "gemini-helium": "gemini-helium",
 } as const;
 
 /**
@@ -167,8 +168,8 @@ export async function geminiRewriteText(
       contents: [{ role: "user", parts: [{ text: `Soru: ${question}` }] }],
       generationConfig: {
         maxOutputTokens: 1024,
-        // 3.8 Flash refuses "minimal" (HTTP 400); Flash-Lite's default is "minimal".
-        thinkingConfig: { thinkingLevel: /flash-lite/.test(model) ? "MINIMAL" : "LOW" },
+        // 3.8 Flash refuses "minimal" (HTTP 400); Flash-Lite and Helium take it.
+        thinkingConfig: { thinkingLevel: /flash-lite|helium/.test(model) ? "MINIMAL" : "LOW" },
         responseMimeType: "application/json",
         responseJsonSchema: { type: "object", properties: { terms: list, laws: list }, required: ["terms", "laws"] },
       },
