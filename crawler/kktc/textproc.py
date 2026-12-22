@@ -1158,6 +1158,27 @@ def _find_embedded(pat: re.Pattern, text: str, start: int, end: int, num: int) -
     return None
 
 
+_MONTHS = "Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık"
+
+
+def _find_gap_number(text: str, start: int, end: int, num: int) -> Optional[re.Match]:
+    """A missing article whose number the patterns above do not read:
+    "Kural ve Koşullarının Belirlenmesi 9 (1) (A) Bu Yasa ..." (no dot,
+    60/1994) or "10. 20 Aralık 1939 tarihinden sonra ...", "16. 14'üncü ve
+    15'inci maddelere ..." at the start of a line (the body opens with a
+    number, Fasıl 223, 19/1963). Only for a number missing between two
+    articles. "25 (1) fıkrası" is a citation: a capital or "(A)" must follow."""
+    undotted = re.compile(
+        rf"(?<![\d/.,(\-–])\b{num}[ \t]*\(1\)[ \t]*(?=\([Aa]\)|[“\"]?[A-ZÇĞİÖŞÜ][a-zçğıöşü])(?!Madde|Fıkra|Bend)"
+    )
+    for m in undotted.finditer(text, start, end):
+        if not _MADDE_BEFORE_RE.search(text[max(0, m.start() - 30) : m.start()]):
+            return m
+    return re.compile(
+        rf"(?m)^{num}\.[ \t]+(?=\d{{1,2}}[ \t]+(?:{_MONTHS})\b|\d{{1,3}}['’](?:inci|nci|ıncı|ncı|uncu|ncu|üncü|ncü)\b|\d{{1,3}}\.?[ \t]+maddenin)"
+    ).search(text, start, end)
+
+
 def _recover_gaps(text: str, selected: list[dict], end: Optional[int]) -> list[dict]:
     out: list[dict] = []
     for idx, art in enumerate(selected):
@@ -1179,10 +1200,13 @@ def _recover_gaps(text: str, selected: list[dict], end: Optional[int]) -> list[d
             continue
         cur = art
         for num in range(art["num"] + 1, nxt["num"]):
-            m = _find_embedded(_embedded(num), text, cur["pos"] + 40, nxt["pos"], num)
+            m, limit = _find_embedded(_embedded(num), text, cur["pos"] + 40, nxt["pos"], num), 60
+            if not m:
+                # these headings may be long ("Taşınmaz Eski Eserler ve Koruma Alanları ile İlgili ...")
+                m, limit = _find_gap_number(text, cur["pos"] + 40, nxt["pos"], num), 140
             if not m:
                 continue  # repealed or not found: look for the next number
-            start = _line_heading_start(text, m.start(), cur["pos"])
+            start = _line_heading_start(text, m.start(), cur["pos"], limit)
             if start - cur["pos"] < 40:
                 continue  # would leave the previous article without a body
             cur = {"pos": start, "num": num, "suf": "", "title": "", "priority": 3}
@@ -1246,13 +1270,13 @@ def _recover_suffixes(text: str, selected: list[dict], end: Optional[int]) -> li
     return out
 
 
-def _line_heading_start(text: str, pos: int, floor: int) -> int:
+def _line_heading_start(text: str, pos: int, floor: int, limit: int = 60) -> int:
     """Start of the margin heading in front of a recovered number on its line
     ("Çek 73 B. (1)", "Kuş Gribi ve 59. (1)"): the line start when what stands
     before the number is a short heading, else the number itself."""
     line = text.rfind("\n", floor, pos) + 1
     head = text[max(line, floor) : pos].strip()
-    if head and len(head) <= 60 and not re.search(r"[.;:]\s*$", head) and head[:1].isupper():
+    if head and len(head) <= limit and not re.search(r"[.;:]\s*$", head) and head[:1].isupper():
         return max(line, floor)
     return pos
 
