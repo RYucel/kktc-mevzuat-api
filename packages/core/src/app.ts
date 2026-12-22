@@ -278,6 +278,7 @@ export function createApp({ store, runtime = "unknown", vectors, adminToken, dec
       verify_high: floatParam(c.req.query("verify_high"), "verify_high", 0.5, 0, 1),
       verify_low: floatParam(c.req.query("verify_low"), "verify_low", 0.15, 0, 1),
       toc: ["1", "true", "yes"].includes((c.req.query("toc") ?? "").toLowerCase()),
+      law_toc: ["1", "true", "yes"].includes((c.req.query("law_toc") ?? "").toLowerCase()),
       reg_cap: ["1", "true", "yes"].includes((c.req.query("reg_cap") ?? "").toLowerCase()),
       candidates: c.req.query("candidates") ? intParam(c.req.query("candidates"), "candidates", 16, 5, 20) : undefined,
       semantic_top_k: c.req.query("semantic_top_k") ? intParam(c.req.query("semantic_top_k"), "semantic_top_k", 30, 5, 50) : undefined,

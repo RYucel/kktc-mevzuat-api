@@ -201,8 +201,8 @@ for (const [n, c] of cases.entries()) {
         law_listed: body.rerank?.debug_laws ? body.rerank.debug_laws.some((x) => isDoc(x, c)) : null,
         law_pick1: body.rerank?.debug_laws ? isDoc(body.rerank.debug_laws[0], c) : null,
         // toc=1: was the right article among those chosen from the table of contents?
-        toc5: body.rerank?.focus?.toc
-          ? body.rerank.focus.toc.some((t) => t.refs.some((ref) => isArticle({ document_id: t.document_id, ref }, c)))
+        toc5: (body.rerank?.law_toc ?? body.rerank?.focus?.toc)
+          ? (body.rerank.law_toc ?? body.rerank.focus.toc).some((t) => t.refs.some((ref) => isArticle({ document_id: t.document_id, ref }, c)))
           : null,
       };
       row.variants[variant] = result;
