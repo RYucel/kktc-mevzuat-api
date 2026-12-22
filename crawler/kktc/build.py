@@ -25,6 +25,10 @@ from .textproc import Chunk, chunk_document, clean_text, index_text, normalize_t
 
 log = logging.getLogger(__name__)
 
+# A statute whose articles hold less than this share of its text lost its body in
+# the split (Fasıl 5 kept 10%, unnoticed until 22 Dec 2026); the build warns.
+MIN_SEARCHABLE_SHARE = 0.7
+
 SCHEMA = """
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
@@ -261,6 +265,9 @@ def build_database(docs: list[dict[str, Any]], db_path: Path = DB_PATH) -> dict[
         title = clean_text(doc.get("title") or "") or doc_id
         content = clean_text(doc.get("content") or "")
         chunks = _chunks_for(doc)
+        kept = sum(len(c.text) for c in chunks)
+        if (doc.get("type") or "yasa") in CARD_TYPES and len(content) > 2000 and kept < MIN_SEARCHABLE_SHARE * len(content):
+            log.warning("split lost text: %s keeps %d of %d characters", doc_id, kept, len(content))
         if content:
             status = "full" if len(content) >= 500 else "partial"
         else:
