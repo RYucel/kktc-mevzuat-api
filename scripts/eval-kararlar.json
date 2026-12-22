@@ -1,5 +1,5 @@
 {
-  "_comment": "Mahkeme kararlarından türetilen bağımsız holdout seti (22 Ara 2026, ilk tur 30 soru). Yalnızca ölçüm içindir: sonuçlarına bakılarak ayar yapılmaz, kaçan sorulardan kural yazılmaz. Hâkimin sonucu dayandırdığı madde beklenen cevaptır; madde güncel metinden doğrulandı, must o maddeden birebirdir. Sorular API'ye sorulmadan yazıldı. dayanak: karardaki kısa bölüm (kararın özgün yazımıyla).",
+  "_comment": "Mahkeme kararlarından türetilen bağımsız holdout seti (22 Ara 2026, ilk tur 33 soru). Yalnızca ölçüm içindir: sonuçlarına bakılarak ayar yapılmaz, kaçan sorulardan kural yazılmaz. Hâkimin sonucu dayandırdığı madde beklenen cevaptır; madde güncel metinden doğrulandı, must o maddeden birebirdir. Sorular API'ye sorulmadan yazıldı. dayanak: karardaki kısa bölüm (kararın özgün yazımıyla).",
   "cases": [
     {
       "q": "Tarlada biçerdöver çalışırken kıvılcım sıçradı, komşumun ekini tutuşup kül oldu. Kusurum olmadığını ben mi göstermeliyim, o mu?",
@@ -457,6 +457,56 @@
       "karar_no": "4/2000",
       "tarih": "2000-12-21",
       "dayanak": "kamulaştırma amacının, Anayasanın 41(3) maddesinde yer alan üç yıl içinde “gerçekleşmediği” şeklinde yorumlanamıyacağına"
+    },
+    {
+      "q": "Galeriden parasını verip aldığım araba çalıntı çıktı, polis elimden aldı. Araba yine de benim sayılır mı, galeriden paramı geri alabilir miyim?",
+      "expect": "yasa-fasil-267",
+      "refs": [
+        "Madde 27",
+        "Madde 14"
+      ],
+      "must": [
+        "satıcının sahiplik hakkından",
+        "satıcının emtiayı satma hakkına sahip olduğuna"
+      ],
+      "karar_id": "karar-e-176-2015-21864",
+      "mahkeme": "Yargıtay Hukuk",
+      "esas_no": "176/2015",
+      "karar_no": "13/2020",
+      "tarih": "2020-06-08",
+      "dayanak": "alıcı durumundaki Davacının aracın mülkiyetine hak kazanmamasının hukuki sonucunu Fasıl 267 Emtia Satış Yasası madde 27 altındaki zımni şarta bağlı olarak Davacı lehinde değerlendirmesinde hata olmadığı"
+    },
+    {
+      "q": "Yurt dışında doğup büyüdüm ama çocukken birkaç yıl KKTC'de oturup Güney Kıbrıs'ta okula gittim. Bedelli yapma hakkım yanar mı?",
+      "expect": "yasa-59-2000",
+      "ref": "Madde 14",
+      "must": [
+        "öğrenim nedeniyle Kuzey Kıbrıs Türk Cumhuriyetinde bulunmaları"
+      ],
+      "karar_id": "karar-e-173-2013-21650",
+      "mahkeme": "Yüksek İdare Mahkemesi",
+      "esas_no": "173/2013",
+      "karar_no": "30/2017",
+      "tarih": "2017-10-30",
+      "dayanak": "“öğrenim nedeniyle KKTC’de bulunma” ifadesinden KKTC’de bulunup Güney Kıbrıs Rum Kesiminde öğrenim görme durumunu murat ettiğini söylemek olası görülmemektedir"
+    },
+    {
+      "q": "Yurt dışından getirdiğim arabanın vergisini ödemedim, aylarca limanda kaldı. Açık artırmada alıcı çıkmazsa arabayı başkasına verebilirler mi?",
+      "expect": "yasa-37-1983",
+      "refs": [
+        "Madde 81",
+        "Madde 26"
+      ],
+      "must": [
+        "satışına izin verilen fakat satılamayan mallar",
+        "fiyat bulamayan mallar, Müdürün öngöreceği şekilde elden çıkarılabilir"
+      ],
+      "karar_id": "karar-e-226-2012-21429",
+      "mahkeme": "Yüksek İdare Mahkemesi",
+      "esas_no": "226/2012",
+      "karar_no": "7/2016",
+      "tarih": "2016-02-29",
+      "dayanak": "satışa çıkarılan ancak satılamayan mallar bu fıkranın (a) bendinde belirtilen masraflar ödenmesi koşulu ile ihraç edilebilir. (b) bendinde belirtilen ödemelerin yapılmaması halinde ise, Müdürün saptayacağı şekilde elden çıkarılabilir"
     }
   ]
 }
