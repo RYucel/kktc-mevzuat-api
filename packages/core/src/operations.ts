@@ -876,7 +876,7 @@ export async function answerQuestion(
   // Never quote an amendment instrument (its text only says what changes in
   // another statute) or a first-published copy we also hold consolidated.
   const dedupe = params.dedupe !== false;
-  const superseded = dedupe ? await supersededStatutes(store).catch(() => new Set<string>()) : new Set<string>();
+  const superseded = dedupe ? await supersededStatutes(store, params.q).catch(() => new Set<string>()) : new Set<string>();
   const wantsAmendment = /degisiklik/.test(foldTr(params.q));
   // lawpick chooses statutes by their cards, so a statute stays on the list
   // even when its best match is only its title or its definitions article

@@ -19,15 +19,17 @@ export interface StatuteTitle {
   categories?: string[];
   /** The same statute is held under this other id (crawler/kktc/duplicates.py). */
   duplicate_of?: string;
+  /** Length of the text; decides whether a translation is complete enough to stand for the English original. */
+  content_chars?: number;
 }
 
-let cache: { at: number; titles: StatuteTitle[]; superseded: Set<string> } | null = null;
+let cache: { at: number; titles: StatuteTitle[]; superseded: Set<string>; english: Set<string> } | null = null;
 
 async function load(store: Store) {
   const now = Date.now();
   if (cache && now - cache.at < TTL_MS) return cache;
   const rows = await store.all(
-    `SELECT id, title, type, source, number, text_status, json_extract(extra_json, '$.display_title') AS display, json_extract(extra_json, '$.parent_law') AS parent, json_extract(extra_json, '$.categories') AS categories, json_extract(extra_json, '$.duplicate_of') AS duplicate_of FROM documents WHERE type IN (${LEGISLATION.map(() => "?").join(",")})`,
+    `SELECT id, title, type, source, number, text_status, content_chars, json_extract(extra_json, '$.display_title') AS display, json_extract(extra_json, '$.parent_law') AS parent, json_extract(extra_json, '$.categories') AS categories, json_extract(extra_json, '$.duplicate_of') AS duplicate_of FROM documents WHERE type IN (${LEGISLATION.map(() => "?").join(",")})`,
     LEGISLATION,
   );
   const titles = rows.map((row) => ({
@@ -41,8 +43,10 @@ async function load(store: Store) {
     ...(row.parent ? { parent: String(row.parent) } : {}),
     ...(row.categories ? { categories: parseCategories(row.categories) } : {}),
     ...(row.duplicate_of ? { duplicate_of: String(row.duplicate_of) } : {}),
+    ...(row.content_chars ? { content_chars: Number(row.content_chars) } : {}),
   }));
-  cache = { at: now, titles, superseded: supersededCopies(titles) };
+  const english = englishOriginals(titles);
+  cache = { at: now, titles, superseded: new Set([...supersededCopies(titles), ...english]), english };
   return cache;
 }
 
@@ -113,9 +117,15 @@ export async function legislationTitles(store: Store): Promise<{ id: string; tit
   return (await load(store)).titles;
 }
 
-/** Statutes whose consolidated copy from mevzuat.gov.ct.tr is also in the database. */
-export async function supersededStatutes(store: Store): Promise<Set<string>> {
-  return (await load(store)).superseded;
+/**
+ * Statutes whose consolidated copy from mevzuat.gov.ct.tr is also in the
+ * database, and English originals held in Turkish too. For a question asked
+ * in English the originals stay (forQuestion).
+ */
+export async function supersededStatutes(store: Store, forQuestion?: string): Promise<Set<string>> {
+  const { superseded, english } = await load(store);
+  if (!forQuestion || !isEnglishQuestion(forQuestion)) return superseded;
+  return new Set([...superseded].filter((id) => !english.has(id)));
 }
 
 /**
@@ -160,6 +170,39 @@ export function supersededCopies(titles: StatuteTitle[]): Set<string> {
       )
       .map((t) => t.id),
   );
+}
+
+/** A translation shorter than this share of the English text is incomplete (yasa-fasil-5 "İflas Yasası": 32 of 141 articles, 0.10). */
+const TRANSLATION_MIN_SHARE = 0.5;
+
+/** The English Companies Law (chapter 113) is stored in two parts. */
+const ENGLISH_PARTS: Record<string, string> = { "yasa-113a": "113", "yasa-113b": "113" };
+
+/**
+ * Colonial-era English originals ("Criminal Code", yasa-154) of a Fasıl
+ * statute we also hold in Turkish (yasa-fasil-154), usually with later amendments.
+ * The number is the chapter number, so the pair is certain. The original is
+ * kept when the Turkish text is missing, clearly incomplete, or is another
+ * statute's text under this title (duplicate_of: yasa-fasil-27).
+ */
+export function englishOriginals(titles: StatuteTitle[]): Set<string> {
+  const byId = new Map(titles.map((t) => [t.id, t]));
+  const out = new Set<string>();
+  for (const t of titles) {
+    const chapter = ENGLISH_PARTS[t.id] ?? /^yasa-(\d+)$/.exec(t.id)?.[1];
+    const turkish = chapter ? byId.get(`yasa-fasil-${chapter}`) : undefined;
+    if (!turkish || turkish.text_status !== "full" || turkish.duplicate_of || !turkish.content_chars) continue;
+    if (turkish.content_chars >= TRANSLATION_MIN_SHARE * (t.content_chars ?? 0)) out.add(t.id);
+  }
+  return out;
+}
+
+/** "What is the penalty for theft?": two common English words, no Turkish letters. */
+export function isEnglishQuestion(q: string): boolean {
+  if (/[çğışöüÇĞİŞÖÜ]/.test(q)) return false;
+  const words = new Set(q.toLowerCase().match(/[a-z]+/g) ?? []);
+  const common = ["the", "of", "is", "are", "what", "how", "for", "can", "my", "to", "in", "if", "does", "do", "i", "a", "an", "law", "and", "when", "which", "who"];
+  return common.filter((w) => words.has(w)).length >= 2;
 }
 
 /**
