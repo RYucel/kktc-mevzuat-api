@@ -301,8 +301,8 @@ export function openapiDocument(origin: string): Record<string, unknown> {
             {
               name: "mentions",
               in: "query",
-              description: "Deneme: sorunun kendisinin adını andığı mevzuatı da adaylara ekler (query_rewrite.mentioned).",
-              schema: { type: "string", enum: ["1", "0"], default: "0" },
+              description: "Sorunun kendisinin adını andığı mevzuatı da adaylara ekler (query_rewrite.mentioned). 0 ile kapatılır.",
+              schema: { type: "string", enum: ["1", "0"], default: "1" },
             },
             {
               name: "rewrite",

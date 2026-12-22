@@ -200,8 +200,8 @@ taşır. \`relevant_documents\` getirilen pencere içinde \`min_score\` eşiğin
 Parametreler: \`q\` (zorunlu), \`type?\`, \`prefer?\`, \`mode?\`, \`limit\` (1–5), \`rerank=0?\`, \`category?\`, \`format=json|markdown\`.
 İnce ayar (çoğu kullanımda gerekmez): \`passages\` (yasa başına aday pasaj, 1–3, varsayılan 2), \`focus=0\`
 (yasa içi ikinci seçimi kapatır), \`focus_any=0\` (ikinci seçim yalnızca ilk seçim kendinden eminse),
-\`focus_none=0\` (ikinci seçim "hiçbiri" dediğinde güveni düşürmez), \`mentions=1\` (sorunun adını andığı
-mevzuatı da adaylara ekler; deneme).
+\`focus_none=0\` (ikinci seçim "hiçbiri" dediğinde güveni düşürmez), \`mentions=0\` (sorunun adını andığı
+mevzuatı ayrıca adaylara eklemez).
 
 \`category\` sorunun konusudur (liste: \`GET /v1/categories\`; ör. \`aile\`, \`ceza\`, \`is-sosyal-guvenlik\`). Konuyu
 biliyorsanız verin, emin değilseniz vermeyin: konunun yasaları öne alınır, diğerleri dışlanmaz. Cevap konunun

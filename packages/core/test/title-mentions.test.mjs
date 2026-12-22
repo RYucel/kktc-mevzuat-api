@@ -20,3 +20,8 @@ test("short one-word titles and near words name nothing", () => {
   assert.deepEqual(titleMentions(titles, "Elektronik tebligatı kimler alabilir?"), []);
   assert.deepEqual(titleMentions(titles, "Kira bedeli nasıl artırılır?"), []);
 });
+
+test("title mentions are on by default for answers", async () => {
+  const { ANSWER_DEFAULTS } = await import("../.test-build/operations.js");
+  assert.equal(ANSWER_DEFAULTS.title_mentions, true);
+});
