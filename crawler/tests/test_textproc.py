@@ -736,3 +736,26 @@ def test_index_removal_does_not_take_the_schedule_for_the_body() -> None:
     assert "İflas Yasası olarak isimlendirilir" in text["Madde 1"]
     assert "3 numaralı kural" in text["Madde 3"]
     assert "Alacaklıların" not in text["Madde 2"]
+
+
+def _law_with_schedule(items: list[int], tail: str = "") -> str:
+    law = "\n\n".join(
+        f"{h} {n}. " + "Bu Yasa kuralları uyarınca Bakanlar Kurulu tüzük yapabilir ve bu Tüzükler Resmi Gazetede yayımlanır. " * 2
+        for n, h in ((1, "Kısa İsim"), (2, "Tüzük Yapma Yetkisi"), (3, "Ceza"))
+    )
+    listed = "\n\n".join(f"{n}. " + "Liman memuru, gemi kaptanından yolcu listesini kendisine sunmasını isteyebilir ve inceler. " * 2 for n in items)
+    return f"{law}\n\nCETVEL\n\n(Madde 2)\n\n{listed}{tail}"
+
+
+def test_schedule_items_do_not_become_articles() -> None:
+    # Fasıl 289: three articles; items 4-6 of the schedule were stored as "Madde 4-6".
+    chunks = split_articles(_law_with_schedule([1, 2, 3, 4, 5, 6]))
+    assert [c.ref for c in chunks if c.kind == "article"] == ["Madde 1", "Madde 2", "Madde 3"]
+    annex = "\n".join(c.text for c in chunks if c.kind == "annex")
+    assert annex.startswith("CETVEL") and "6. Liman memuru" in annex
+
+
+def test_law_printed_after_a_schedule_stays_law() -> None:
+    # No list from 1 between the heading and article 4: the law goes on.
+    chunks = split_articles(_law_with_schedule([4, 5, 6]))
+    assert [c.ref for c in chunks if c.kind == "article"] == [f"Madde {n}" for n in range(1, 7)]
