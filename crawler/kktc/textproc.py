@@ -1296,6 +1296,30 @@ def _find_restart(text: str) -> Optional[int]:
     return None
 
 
+# An index is a small part of a law. When what would be removed is more than this
+# share of the text (and long: a two-article text can be shorter than its index),
+# the body went with it.
+MAX_TOC_SHARE = 0.3
+MAX_TOC_CHARS = 1500
+
+
+def _find_short_restart(text: str, stop: int) -> Optional[int]:
+    """The first article 1 after an index of three or more entries, before
+    ``stop``, also when it is only "Bu Yasa, İflas Yasası olarak
+    isimlendirilir." (under the 200 characters _find_restart asks for): then
+    article 2 follows it and is a body itself."""
+    candidates = _article_candidates(text)
+    peak = 0
+    for idx, cand in enumerate(candidates[:-2]):
+        if cand["pos"] >= stop:
+            break
+        second, third = candidates[idx + 1], candidates[idx + 2]
+        if cand["num"] == 1 and peak >= 3 and second["num"] == 2 and third["pos"] - second["pos"] >= 200:
+            return cand["pos"]
+        peak = max(peak, cand["num"])
+    return None
+
+
 def _toc_entry_end(text: str, start: int) -> Optional[int]:
     """End of a dense ``Madde N Başlık`` index block, if there is one.
 
@@ -1383,6 +1407,15 @@ def _strip_toc(text: str) -> str:
                 break
         if body_start is None:
             return text
+
+    if body_start - region_start > max(MAX_TOC_CHARS, MAX_TOC_SHARE * len(text)):
+        # The restart was the numbering of a schedule ("BİRİNCİ CETVEL 1. ..."):
+        # Fasıl 5 lost its articles, and the schedule's items were stored as
+        # "Madde 1-28" (22 Dec 2026; also Fasıl 340 and 289).
+        earlier = _find_short_restart(text[region_start:], body_start - region_start)
+        if earlier is None:
+            return text
+        body_start = earlier + region_start
 
     removed = text[region_start:body_start]
     preamble = _LAW_PREAMBLE_RE.search(removed)

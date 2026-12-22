@@ -721,3 +721,18 @@ def test_article_after_the_last_one() -> None:
     text = "".join(f"Başlık\n{n}. " + _body(n) * 2 for n in range(1, 5))
     text += "Koruma\nBölüm 153 5. Bu Yasanın içerdiği hiçbir kural, Ölüm Sorgu Yargıçları Yasasını etkilemez.\n"
     assert [c.ref for c in chunk_document(text, "yasa") if c.kind == "article"] == [f"Madde {n}" for n in range(1, 6)]
+
+
+def test_index_removal_does_not_take_the_schedule_for_the_body() -> None:
+    # Fasıl 5: a one-line article 1, and a schedule at the end numbered from 1 again.
+    index = "\n".join(f"{n}. {t}" for n, t in enumerate(["Kısa İsim", "Yorum", "İflas Fiili", "Kabz Emri", "İflas İstidası"], 1))
+    body = "\n\n".join(
+        ["Kısa İsim 1. Bu Yasa, İflas Yasası olarak isimlendirilir."]
+        + [f"{h} {n}. (1) " + f"Borçlu hakkında {n} numaralı kural uygulanır ve Mahkeme uygun göreceği emri verir. " * 6 for n, h in ((2, "Yorum"), (3, "İflas Fiili"), (4, "Kabz Emri"), (5, "İflas İstidası"))]
+    )
+    schedule = "BİRİNCİ CETVEL\n\n" + "\n\n".join(f"{n}. " + f"Alacaklıların {n}. toplantısı Mahkemenin belirleyeceği günde yapılır. " * 5 for n in range(1, 4))
+    chunks = split_articles(f"BÖLÜM 5\n\nİFLAS YASASI\n\nMADDE DİZİNİ:\n\n{index}\n\n{body}\n\n{schedule}")
+    text = {c.ref: c.text for c in chunks if c.kind == "article"}
+    assert "İflas Yasası olarak isimlendirilir" in text["Madde 1"]
+    assert "3 numaralı kural" in text["Madde 3"]
+    assert "Alacaklıların" not in text["Madde 2"]
