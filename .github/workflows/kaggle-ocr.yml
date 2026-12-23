@@ -88,6 +88,17 @@ jobs:
         run: |
           echo "::error::Kaggle'daki son tur hata vermiş. Yeni tur başlatılmadı (GPU kotası boşa gitmesin)."
           python scripts/kaggle_log_tail.py out || true   # hatanın nedeni
+          kaggle kernels pull "$KERNEL" -p nb -m >/dev/null 2>&1 || true
+          python - <<'EOF'
+          import json, pathlib, re
+          for p in pathlib.Path("nb").glob("*.ipynb"):
+              for i, c in enumerate(json.loads(p.read_text())["cells"]):
+                  if c["cell_type"] != "code": continue
+                  src = "".join(c["source"]).splitlines()
+                  print(f"-- hucre {i} ({len(src)} satir): {src[0][:90] if src else ''}")
+                  for n, l in enumerate(src, 1):
+                      if re.search(r"pip|huggingface_hub|sys\.modules|import transformers|import vllm|KAGGLE_KERNEL|raise ", l) and not re.search(r"hf_[A-Za-z0-9]{8}", l): print(f"   {n}: {l[:200]}")
+          EOF
           echo "Kaggle'da hatayı düzeltip bu iş akışını 'Run workflow' → force ile elle başlat."
           exit 1
 
