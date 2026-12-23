@@ -87,6 +87,7 @@ jobs:
           && !(github.event_name == 'workflow_dispatch' && inputs.force)
         run: |
           echo "::error::Kaggle'daki son tur hata vermiş. Yeni tur başlatılmadı (GPU kotası boşa gitmesin)."
+          python scripts/kaggle_log_tail.py out || true   # hatanın nedeni
           echo "Kaggle'da hatayı düzeltip bu iş akışını 'Run workflow' → force ile elle başlat."
           exit 1
 
