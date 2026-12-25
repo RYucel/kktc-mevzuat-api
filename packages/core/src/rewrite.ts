@@ -30,8 +30,48 @@ export class RewriteLimitError extends Error {
 export const REWRITE_MODEL_NAMES = ["20b", "120b", "gemini-lite", "gemini-flash", "gemini-helium"] as const;
 export type RewriteModel = (typeof REWRITE_MODEL_NAMES)[number];
 
+export interface RewriteOptions {
+  model?: RewriteModel;
+  prompt?: RewritePrompt;
+  /** The statute names (statuteNames, statuteCatalogV4), read only when the v3 prompt needs them. */
+  catalog?: (prompt: RewritePrompt) => Promise<string[]>;
+}
+
 export interface QueryRewriter {
-  rewrite(question: string, options?: { model?: RewriteModel; prompt?: RewritePrompt; catalog?: string[] }): Promise<QueryRewrite>;
+  rewrite(question: string, options?: RewriteOptions): Promise<QueryRewrite>;
+}
+
+/** Short reason of a failed rewrite for the daily counters: "429", "timeout", "daily_limit" ... */
+export function rewriteFailure(error: unknown): string {
+  if (error instanceof RewriteLimitError) return "daily_limit";
+  const name = (error as { name?: string } | null)?.name ?? "";
+  const message = error instanceof Error ? error.message : String(error);
+  if (name === "TimeoutError" || name === "AbortError" || /timeout/i.test(message)) return "timeout";
+  return /^Gemini rewrite (\d{3})/.exec(message)?.[1] ?? "other";
+}
+
+/**
+ * Helium with the statute list, and the previous model when it cannot answer
+ * (rate limit, timeout, credit out, daily limit): the search never goes without
+ * a rewrite because Google refused one. Development set, 22 Dec 2026: the
+ * expected statute named for 43 of 48 questions against 3 with gpt-oss-20b, the
+ * right article first for 22 against 9. A request that names a model or a
+ * prompt (measuring) goes to `second` unchanged and is not replaced.
+ */
+export function fallbackRewriter(first: QueryRewriter, second: QueryRewriter, onFallback?: (reason: string) => Promise<unknown>): QueryRewriter {
+  return {
+    async rewrite(question, options) {
+      if (options?.model || options?.prompt) return second.rewrite(question, options);
+      try {
+        return await first.rewrite(question, { ...options, model: "gemini-helium", prompt: "v3" });
+      } catch (error) {
+        const reason = rewriteFailure(error);
+        console.warn("gemini rewrite failed, using the fallback model:", reason);
+        await onFallback?.(reason)?.catch(() => undefined);
+        return second.rewrite(question, options);
+      }
+    },
+  };
 }
 
 const PROMPT_V1 = [
@@ -82,17 +122,83 @@ const PROMPT_V3 = [
   'Yalnızca şu biçimde JSON döndür: {"terms": ["..."], "laws": ["..."]}',
 ].join("\n");
 
-export type RewritePrompt = "v1" | "v2" | "v3";
-export const REWRITE_PROMPTS: Record<RewritePrompt, string> = { v1: PROMPT_V1, v2: PROMPT_V2, v3: PROMPT_V3 };
+/**
+ * v4 (22 Dec 2026): v3 with the list of statuteCatalogV4: shorter names, and
+ * more of the laws citizens ask about. To be measured against v3 before it becomes the default.
+ */
+const PROMPT_V4 = PROMPT_V3.replace("yazıldığı gibi seç.", "yazıldığı gibi seç (sondaki 'Yasası' kelimesi listede yazılmadı).");
 
-/** The instructions of a prompt version, with the statute names for v3. */
+export const REWRITE_PROMPT_NAMES = ["v1", "v2", "v3", "v4"] as const;
+export type RewritePrompt = (typeof REWRITE_PROMPT_NAMES)[number];
+export const REWRITE_PROMPTS: Record<RewritePrompt, string> = { v1: PROMPT_V1, v2: PROMPT_V2, v3: PROMPT_V3, v4: PROMPT_V4 };
+
+/** Whether a prompt version lists the statute names. */
+export const promptHasCatalog = (prompt: RewritePrompt): boolean => prompt === "v3" || prompt === "v4";
+
+/** The instructions of a prompt version, with the statute names for v3 and v4. */
 export function rewriteInstructions(prompt: RewritePrompt, catalog?: string[]): string {
-  if (prompt !== "v3" || !catalog?.length) return REWRITE_PROMPTS[prompt];
-  return `${REWRITE_PROMPTS.v3}\n\nYasalar:\n${catalog.join("\n")}`;
+  if (!promptHasCatalog(prompt) || !catalog?.length) return REWRITE_PROMPTS[prompt];
+  return `${REWRITE_PROMPTS[prompt]}\n\nYasalar:\n${catalog.join("\n")}`;
 }
 
 /** Statutes that set up an office, a budget or a loan, or approve an agreement: never the answer to a citizen's question by name. */
 const NOT_LISTED = /degisiklik|butce|onay|uygun bulun|kurulus|teskilat|personel|gecici|ek odenek|borclanma|istikraz|baremler|protokol|\blaw\b/;
+
+/**
+ * Acts left out of the v4 list: budgets, loans, treaties and protocols,
+ * temporary rules, and acts that only amend, repeal or pardon. Laws that set
+ * up an office stay in (v3 dropped them, and with them the traffic office,
+ * public broadcasting and temporary staff laws).
+ */
+const NOT_LISTED_V4 =
+  /\(?degisiklik\)?|butce|\bonay\b|onaylanma|uygun bulun|ek odenek|borclanma|istikraz|protokol|anlasma|gecici (?:kural|hukum)|uygulanmasinin durdurul|yururlukten kald|kaldirilmasi hakkinda|tadil eden|degistiren yasa|ozel af|bayrami af|icin af|tasarisi|\blaw\b/;
+const LOWER_WORDS = new Set(["ve", "ile", "veya", "ilgili", "ilişkin", "hakkında"]);
+
+/** One name in fewer tokens: capitals split into more tokens, and "Yasası" and "(Kuruluş, Görev ve Çalışma Esasları)" say nothing. */
+export function compactName(title: string): string {
+  const name = title
+    .replace(/^\s*(?:\d+\/\d{4}\s+SAYILI|BÖLÜM\s+\d+|FASIL\s+\d+)\s+/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const letters = [...name.replace(/[^\p{L}]/gu, "")];
+  const upper = letters.filter((c) => c === c.toLocaleUpperCase("tr")).length;
+  const text =
+    upper > 0.7 * letters.length
+      ? name
+          .toLocaleLowerCase("tr")
+          .split(" ")
+          .map((w) => (LOWER_WORDS.has(w) ? w : w.replace(/\p{L}/u, (c) => c.toLocaleUpperCase("tr"))))
+          .join(" ")
+      : name;
+  const short = text
+    .replace(/\s+Yasas[ıi]$/iu, "")
+    .replace(/\s*\(\s*Kurulu[^)]*\)?$/iu, "")
+    .trim();
+  return short.length >= 2 ? short : text;
+}
+
+/** The v4 list with the statute of each name, sorted; the first statute keeps a repeated name. */
+export function statuteCatalogV4(titles: { id: string; title: string; text_status?: string }[]): { id: string; name: string }[] {
+  const byKey = new Map<string, { id: string; name: string }>();
+  for (const { id, title, text_status } of titles) {
+    // a statute without text cannot be quoted, so naming it leads nowhere
+    if (text_status === "metadata" || (!id.startsWith("yasa-") && !id.startsWith("anayasa"))) continue;
+    if (NOT_LISTED_V4.test(foldTr(title))) continue;
+    const name = compactName(title);
+    const key = nameKey(name);
+    if (!key || name.length > 160 || byKey.has(key)) continue;
+    byKey.set(key, { id, name });
+  }
+  return [...byKey.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([, entry]) => entry);
+}
+
+/** Letters and digits only, without the closing "Yasası": the list's name and the model's copy of it compare equal. */
+export function nameKey(name: string): string {
+  return foldTr(name)
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/ yasasi$/, "");
+}
 
 /**
  * Names of the principal statutes for the v3 prompt, sorted and without
@@ -127,14 +233,14 @@ export function parseRewrite(text: string): QueryRewrite | null {
   } catch {
     return null;
   }
-  const list = (value: unknown, max: number) =>
+  const list = (value: unknown, max: number, chars = 80) =>
     (Array.isArray(value) ? value : [])
       .filter((v): v is string => typeof v === "string")
       // Letters, digits and spaces only: the terms go into FTS expressions.
       .map((v) => v.replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim())
-      .filter((v) => v.length >= 2 && v.length <= 80)
+      .filter((v) => v.length >= 2 && v.length <= chars)
       .slice(0, max);
-  const result = { terms: list((data as { terms?: unknown }).terms, 8), laws: list((data as { laws?: unknown }).laws, 3) };
+  const result = { terms: list((data as { terms?: unknown }).terms, 8), laws: list((data as { laws?: unknown }).laws, 3, 160) };
   return result.terms.length || result.laws.length ? result : null;
 }
 

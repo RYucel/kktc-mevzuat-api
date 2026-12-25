@@ -47,7 +47,7 @@ jobs:
         working-directory: apps/worker
         run: |
           npx wrangler d1 execute kktc-mevzuat --remote --json --command \
-            "SELECT day, key, n FROM usage_counters WHERE day >= date('now', '-1 day') AND (key LIKE 'gemini-fallback-%' OR key IN ('gemini-cn', 'gemini-admin-cn')) ORDER BY day, key" > /tmp/watch.json
+            "SELECT day, key, n FROM usage_counters WHERE day >= date('now', '-1 day') AND (key LIKE 'gemini-fallback-%' OR key LIKE 'gemini-rewrite-fallback-%' OR key IN ('llm-gemini', 'llm-admin-gemini') OR key IN ('gemini-cn', 'gemini-admin-cn')) ORDER BY day, key" > /tmp/watch.json
           python3 - <<'PY'
           import json, os, sys
           rows = json.load(open("/tmp/watch.json"))[0]["results"]
@@ -55,6 +55,13 @@ jobs:
               print(f"{r['day']}  {r['key']:32} {r['n']}")
           worst = max((r["n"] for r in rows if r["key"] == "gemini-fallback-unavailable"), default=0)
           limit = int(os.environ["THRESHOLD"])
+          # Soru çevirisi (Helium): yedek model devreye giriyor; cevap sürer ama kalite düşer.
+          rewrites = {}
+          for r in rows:
+              if r["key"].startswith("gemini-rewrite-fallback-") and not r["key"].endswith("daily_limit"):
+                  rewrites[r["day"]] = rewrites.get(r["day"], 0) + r["n"]
+          if max(rewrites.values(), default=0) > 4 * limit:
+              print(f"::warning::Gemini Helium çevirisi bir günde {max(rewrites.values())} kez yedeğe düştü.")
           if worst > limit:
               print(f"::error::Gemini Decision 2 bir günde {worst} kez cevap veremedi ve clef-flash'a düşüldü. "
                     "AI Studio ön ödemeli kredisi bitmiş olabilir: aistudio.google.com -> Billing.")

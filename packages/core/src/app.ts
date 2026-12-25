@@ -17,7 +17,7 @@ import {
   searchDocuments,
   FOCUS_DEFAULT,
 } from "./operations.js";
-import { REWRITE_MODEL_NAMES } from "./rewrite.js";
+import { REWRITE_MODEL_NAMES, REWRITE_PROMPT_NAMES } from "./rewrite.js";
 import { DOC_TYPES, type SearchParams, type Store, TYPE_LABELS } from "./types.js";
 import { llmsText } from "./llms.js";
 import { changesHtml, changesMarkdown, feedHtml, getDocumentChanges, listChanges } from "./changes.js";
@@ -262,7 +262,7 @@ export function createApp({ store, runtime = "unknown", vectors, adminToken, dec
       rewrite: !["0", "false", "no"].includes((c.req.query("rewrite") ?? "").toLowerCase()),
       rewrite_model: REWRITE_MODEL_NAMES.find((m) => m === (c.req.query("rewrite_model") ?? "").toLowerCase()),
       rewrite_wait: ["1", "true", "yes"].includes((c.req.query("rewrite_wait") ?? "").toLowerCase()),
-      rewrite_prompt: (["v1", "v2", "v3"] as const).find((v) => v === (c.req.query("rewrite_prompt") ?? "").toLowerCase()),
+      rewrite_prompt: REWRITE_PROMPT_NAMES.find((v) => v === (c.req.query("rewrite_prompt") ?? "").toLowerCase()),
       strong_laws: ["1", "true", "yes"].includes((c.req.query("strong") ?? "").toLowerCase()),
       rewrite_laws: !["0", "false", "no"].includes((c.req.query("laws") ?? "").toLowerCase()),
       doc_ids: documentParam(c.req.query("document_id")),
@@ -564,7 +564,7 @@ export function createApp({ store, runtime = "unknown", vectors, adminToken, dec
     if (!q.trim()) throw new ApiError(400, "missing_query", "q zorunludur.");
     const info = await rewriteQuestion(store, {
       q,
-      rewrite_prompt: (["v1", "v2", "v3"] as const).find((v) => v === (c.req.query("prompt") ?? "").toLowerCase()),
+      rewrite_prompt: REWRITE_PROMPT_NAMES.find((v) => v === (c.req.query("prompt") ?? "").toLowerCase()),
       rewrite_model: REWRITE_MODEL_NAMES.find((m) => m === (c.req.query("model") ?? "").toLowerCase()),
       limit: 1,
       offset: 0,
