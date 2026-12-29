@@ -113,7 +113,7 @@ export async function displayNames(store: Store): Promise<Map<string, string>> {
 }
 
 /** Titles of all statutes, cached per isolate for ten minutes (one small D1 read). */
-export async function legislationTitles(store: Store): Promise<{ id: string; title: string }[]> {
+export async function legislationTitles(store: Store): Promise<{ id: string; title: string; text_status?: string }[]> {
   return (await load(store)).titles;
 }
 

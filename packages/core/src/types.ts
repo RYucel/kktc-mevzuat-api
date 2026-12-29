@@ -155,7 +155,7 @@ export interface SearchParams {
   /** /v1/answer: rewrite the question into legal terms and statute names with an LLM (default true). */
   rewrite?: boolean;
   /** /v1/answer: rewrite prompt version ("v1" default, "v2"). */
-  rewrite_prompt?: "v1" | "v2" | "v3";
+  rewrite_prompt?: "v1" | "v2" | "v3" | "v4";
   /** /v1/answer: choose the statute first from statute cards, then the article (default false; measuring). */
   lawpick?: boolean;
   /**
@@ -164,7 +164,11 @@ export interface SearchParams {
    * candidates (default false; measuring).
    */
   toc?: boolean;
-  /** law_toc=1: articles chosen from the article lists of the statutes the rewrite named, before the first ranking. */
+  /**
+   * Articles chosen from the article lists of the statutes the rewrite named,
+   * before the first ranking. Default: on when the names came from the list of
+   * real statutes (from_catalog), off for the fallback model's guesses.
+   */
   law_toc?: boolean;
   /**
    * /v1/answer: before reporting high or medium, ask the decision model a
@@ -518,5 +522,7 @@ export interface QueryRewriteInfo {
   mentioned?: string[];
   /** Served from the rewrite cache (no LLM call). */
   cached?: boolean;
+  /** The laws were picked from the list of real statute names; law_toc is then on. */
+  from_catalog?: boolean;
   error?: string;
 }

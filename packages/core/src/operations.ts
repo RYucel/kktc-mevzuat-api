@@ -22,7 +22,7 @@ import { ANSWER_CANDIDATES, ANSWER_PASSAGES, CHILDREN_OPTIONS, LAW_PICK_OPTIONS,
 import { findTerms, TERM_HITS, type TermHit } from "./terms.js";
 import { categoryName } from "./categories.js";
 import { canonicalDocId, categoryDocuments, displayNames, documentCategories, isAmendment, legislationTitles, parentLaw, regulationsOf, STATUTE_ALIASES, supersededStatutes } from "./titles.js";
-import { resolveLawsDetailed, RewriteLimitError, statuteNames, titleMentions } from "./rewrite.js";
+import { nameKey, resolveLawsDetailed, RewriteLimitError, type RewritePrompt, statuteCatalogV4, statuteNames, titleMentions } from "./rewrite.js";
 import { reciprocalRankFusion, type SemanticHit, wantsSemantic } from "./semantic.js";
 import {
   baseArticleRef,
@@ -911,6 +911,8 @@ export async function answerQuestion(
   let probabilities: number[] | null = null;
   let rerank: AnswerResponse["rerank"];
   let lawTwo = false;
+  // 29 Dec 2026: right article first 22 -> 33 of 48 (development set), 27 -> 31 of 36 (older questions, with Helium).
+  const lawTocOn = params.law_toc ?? rewriteSink[0]?.from_catalog === true;
   // children=1: a regulation of the chosen law that joined the focus step.
   if (lawPick && reranker && candidates.length + statuteOnly.length > 1) {
     // One entry per statute in search order, regulations last (at most 8 unless asked for).
@@ -967,11 +969,11 @@ export async function answerQuestion(
         error: error instanceof RerankLimitError ? "daily_limit" : "unavailable",
       };
     }
-  } else if (reranker && (candidates.length > 1 || params.law_toc)) {
-    // law_toc=1: the rewrite usually names the right statute, but the search
+  } else if (reranker && (candidates.length > 1 || lawTocOn)) {
+    // law_toc: the rewrite usually names the right statute, but the search
     // finds the wrong article in it (21 of 26 misses with Helium, 22 Dec 2026).
     // Choose articles from the statute's own list and let them compete.
-    const lawToc = params.law_toc ? await namedStatuteArticles(store, reranker, params, origin, rewriteSink[0], search.results, semanticSink, candidates) : null;
+    const lawToc = lawTocOn ? await namedStatuteArticles(store, reranker, params, origin, rewriteSink[0], search.results, semanticSink, candidates) : null;
     const added = lawToc?.passages ?? [];
     const isAdded = (c: Passage) => added.some((a) => a.result.id === c.result.id && a.ref === c.ref);
     candidates = [...added, ...candidates.filter((c) => !isAdded(c)).slice(0, stageOne)];
@@ -2124,22 +2126,31 @@ async function runRewrite(
 ): Promise<{ info: QueryRewriteInfo; concept: LegalConcept | null }> {
   const info: QueryRewriteInfo = { terms: [], laws: [], documents: [] };
   try {
-    let catalog: string[] | undefined;
-    if (params.rewrite_prompt === "v3") {
+    const listed = async () => {
       const superseded = await supersededStatutes(store);
-      catalog = statuteNames((await legislationTitles(store)).filter((t) => !superseded.has(t.id)));
-    }
+      return (await legislationTitles(store)).filter((t) => !superseded.has(t.id));
+    };
+    const catalog = async (prompt: RewritePrompt) =>
+      prompt === "v4" ? statuteCatalogV4(await listed()).map((entry) => entry.name) : statuteNames(await listed());
     const rewrite = await store.rewriter!.rewrite(params.q, { model: params.rewrite_model, prompt: params.rewrite_prompt, catalog });
     info.terms = rewrite.terms;
     info.laws = rewrite.laws;
     if (rewrite.cached) info.cached = true;
+    if (rewrite.from_catalog) info.from_catalog = true;
     if (rewrite.laws.length || params.title_mentions) {
       // Resolve names to the consolidated copy, not a first-published duplicate.
       const superseded = params.dedupe !== false ? await supersededStatutes(store) : new Set<string>();
       const titles = (await legislationTitles(store))
         .filter((t) => !superseded.has(t.id))
         .flatMap((t) => [t, ...(STATUTE_ALIASES[t.id] ?? []).map((alias) => ({ id: t.id, title: alias }))]);
-      const hits = resolveLawsDetailed(titles, rewrite.laws);
+      // A name copied from the v4 list is that very statute; others are matched by their words.
+      const byName = params.rewrite_prompt === "v4" ? new Map(statuteCatalogV4(titles).map((e) => [nameKey(e.name), e.id])) : null;
+      const hits = byName
+        ? rewrite.laws.flatMap((law) => {
+            const id = byName.get(nameKey(law));
+            return id ? [{ id, strong: true }] : resolveLawsDetailed(titles, [law]);
+          }).filter((hit, i, all) => all.findIndex((o) => o.id === hit.id) === i)
+        : resolveLawsDetailed(titles, rewrite.laws);
       info.documents = hits.map((hit) => hit.id);
       info.strong_documents = hits.filter((hit) => hit.strong).map((hit) => hit.id);
       if (params.title_mentions) {
