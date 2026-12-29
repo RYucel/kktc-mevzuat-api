@@ -151,15 +151,18 @@ test("fallbackRewriter: Helium v3 by default, the old model when it fails, named
   const reasons = [];
   const r = fallbackRewriter(make("helium", () => error), make("eski", () => null), async (reason) => reasons.push(reason));
   assert.deepEqual((await r.rewrite("s")).terms, ["helium"]);
+  assert.equal((await r.rewrite("s")).from_catalog, true);
   assert.deepEqual(calls.at(-1), ["helium", "gemini-helium", "v3"]);
   for (const e of [new Error("Gemini rewrite 429: quota"), new RewriteLimitError(), new DOMException("x", "TimeoutError"), new Error("bozuk")]) {
     error = e;
-    assert.deepEqual((await r.rewrite("s")).terms, ["eski"]);
+    const old = await r.rewrite("s");
+    assert.deepEqual(old.terms, ["eski"]);
+    assert.equal(old.from_catalog, undefined);
   }
   assert.deepEqual(reasons, ["429", "daily_limit", "timeout", "other"]);
   assert.deepEqual((await r.rewrite("s", { model: "20b" })).terms, ["eski"]);
   assert.deepEqual(calls.at(-1), ["eski", "20b", undefined]);
-  assert.equal(calls.filter((c) => c[0] === "helium").length, 5);
+  assert.equal(calls.filter((c) => c[0] === "helium").length, 6);
 });
 
 test("v4 list: short names, office laws kept, treaties and budgets out, names map back to their statute", async () => {

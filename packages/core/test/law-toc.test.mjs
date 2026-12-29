@@ -77,3 +77,15 @@ test("a failed article list leaves the normal answer", async () => {
   assert.equal(r.rerank.applied, true);
   assert.ok(r.quotes.length > 0);
 });
+
+test("law_toc is on by default only when the statute names came from the real list", async () => {
+  const store = setup(prefersArticle6([]));
+  const old = await answerQuestion(store, params, "http://x");
+  assert.equal(old.rerank?.law_toc, undefined);
+
+  store.rewriter = { rewrite: async () => ({ terms: ["takibat"], laws: ["Davalarda Zamanaşımı Yasası"], from_catalog: true }) };
+  const on = await answerQuestion(store, params, "http://x");
+  assert.equal(on.quotes[0].ref, "Madde 6");
+  const off = await answerQuestion(store, { ...params, law_toc: false }, "http://x");
+  assert.equal(off.rerank?.law_toc, undefined);
+});

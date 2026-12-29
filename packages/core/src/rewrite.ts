@@ -16,6 +16,8 @@ export interface QueryRewrite {
   laws: string[];
   /** Served from the rewrite cache (no LLM call). */
   cached?: boolean;
+  /** The laws were picked from the list of real statute names by the default model, so they can be trusted (law_toc). */
+  from_catalog?: boolean;
 }
 
 /** The daily LLM budget is used up; the search runs without the rewrite. */
@@ -63,7 +65,7 @@ export function fallbackRewriter(first: QueryRewriter, second: QueryRewriter, on
     async rewrite(question, options) {
       if (options?.model || options?.prompt) return second.rewrite(question, options);
       try {
-        return await first.rewrite(question, { ...options, model: "gemini-helium", prompt: "v3" });
+        return { ...(await first.rewrite(question, { ...options, model: "gemini-helium", prompt: "v3" })), from_catalog: true };
       } catch (error) {
         const reason = rewriteFailure(error);
         console.warn("gemini rewrite failed, using the fallback model:", reason);
