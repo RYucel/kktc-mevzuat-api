@@ -174,17 +174,23 @@
       "expect": "yasa-fasil-105",
       "ref": "Madde 6",
       "alt": [
-        "Madde 14"
+        "Madde 14",
+        {
+          "expect": "yasa-fasil-105",
+          "ref": "Madde 7"
+        }
       ],
       "must": [
-        "Bakanlar Kurulunu tatmin edecek delillerle kanıtlanmış görülen"
+        "Bakanlar Kurulunu tatmin edecek delillerle kanıtlanmış görülen",
+        "girmelerini yasaklayabilir"
       ],
       "karar_id": "karar-e-1-2024-23131",
       "mahkeme": "Yüksek İdare Mahkemesi",
       "esas_no": "1/2024",
       "karar_no": "22/2025",
       "tarih": "2025-11-21",
-      "dayanak": "Fasıl 105 madde 6(1)(g) uyarınca barışı, kamu düzenini, yönetsel düzeni veya genel ahlakı tehlikeye sokacak biçimde davranması"
+      "dayanak": "Fasıl 105 madde 6(1)(g) uyarınca barışı, kamu düzenini, yönetsel düzeni veya genel ahlakı tehlikeye sokacak biçimde davranması",
+      "alt_not": "29 Aralık 2026: yasa metni okunarak eklendi"
     },
     {
       "q": "Vizem bittikten sonra adada kaçak kaldım, yakalandım. Beni hemen ülkeden gönderebilirler mi, o zamana kadar içeride tutarlar mı?",
@@ -435,14 +441,22 @@
       "expect": "yasa-55-1989",
       "ref": "Madde 2",
       "must": [
-        "Yıkım, yeniden inşaat, onarım, tadilat, ekleme"
+        "Yıkım, yeniden inşaat, onarım, tadilat, ekleme",
+        "çevre teli"
       ],
       "karar_id": "karar-e-30-2021-22991",
       "mahkeme": "Yüksek İdare Mahkemesi",
       "esas_no": "30/2021",
       "karar_no": "12/2024",
       "tarih": "2024-05-22",
-      "dayanak": "telleme gelişmesini binaya ilişkin bir gelişme addetmek ve imar mevzuatı tahtında kesin olarak inşaat faaliyeti şeklinde değerlendirmek çok da olanaklı görünmemektedir"
+      "dayanak": "telleme gelişmesini binaya ilişkin bir gelişme addetmek ve imar mevzuatı tahtında kesin olarak inşaat faaliyeti şeklinde değerlendirmek çok da olanaklı görünmemektedir",
+      "alt": [
+        {
+          "expect": "yasa-fasil-96",
+          "ref": "Madde 2"
+        }
+      ],
+      "alt_not": "29 Aralık 2026: yasa metni okunarak eklendi"
     },
     {
       "q": "Arkadaşımın borcuna karşılık evimi teminat gösterdim. Borç kapandı ama alacaklı evin üstündeki kaydı sildirmiyor, mahkeme sildirebilir mi?",
@@ -558,17 +572,23 @@
       "expect": "yasa-fasil-274",
       "ref": "Madde 30",
       "alt": [
-        "Madde 3"
+        "Madde 3",
+        {
+          "expect": "yasa-fasil-274",
+          "ref": "Madde 28"
+        }
       ],
       "must": [
-        "yürürlüğe girdiği tarihten iki yıla kadar yapılan başvuruları"
+        "yürürlüğe girdiği tarihten iki yıla kadar yapılan başvuruları",
+        "hiçbir etkileri olmaz"
       ],
       "karar_id": "karar-e-31-2014-23030",
       "mahkeme": "Yargıtay Hukuk",
       "esas_no": "31/2014",
       "karar_no": "2/2025",
       "tarih": "2025-01-10",
-      "dayanak": "Fasıl 274 madde 30 altında bir emir aldığı ve istidasına ekli yemin varakasının 2.paragrafında evlatlıkla ilgili formaliteleri tamamladığına ilişkin iddialarının ispat edildiği sonucuna varılamaz"
+      "dayanak": "Fasıl 274 madde 30 altında bir emir aldığı ve istidasına ekli yemin varakasının 2.paragrafında evlatlıkla ilgili formaliteleri tamamladığına ilişkin iddialarının ispat edildiği sonucuna varılamaz",
+      "alt_not": "29 Aralık 2026: yasa metni okunarak eklendi"
     },
     {
       "q": "Yasak yerde keklik kovalarken yakalandım, para cezasını ödedim. Ayrıca tüfeğime temelli el koyabilirler mi?",

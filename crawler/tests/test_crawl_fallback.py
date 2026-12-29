@@ -4,7 +4,7 @@ import argparse
 
 import pytest
 
-from kktc import cli
+from kktc import cli, sources
 from kktc.http import FetchError, HttpClient
 
 
@@ -48,3 +48,17 @@ def test_gov_client_waits_longer_than_the_default(monkeypatch):
     cli.cmd_crawl(argparse.Namespace(source="gov", only="all"))
     assert seen["timeout"] >= 240
     assert HttpClient("https://example.org").timeout < seen["timeout"]
+
+
+def test_law_number_comes_from_the_file_when_the_title_lost_a_digit():
+    fix = sources._number_from_file
+    base = "https://mevzuat.gov.ct.tr/Portals/48/"
+    assert fix("8/2009 SAYILI AV VE AVLA YASASI", base + "18-2009%20Av%20ve%20Avla.pdf") == "18/2009 SAYILI AV VE AVLA YASASI"
+    for title, name in (
+        ("9/2023 SAYILI HAL YASASI", "9-2023%20Hal%20Yasas_1.pdf"),
+        ("01/2024 SAYILI SUÇ GELİRLERİ YASASI", "1-2024%20Suc.pdf"),
+        ("25/1993 SAYILI YURTTAŞLIK YASASI", "YURTTASLIK%2013_10_2026.pdf"),
+        ("20/2018 SAYILI ORGANİK TARIM YASASI", "21-2018%20ORGANIK.pdf"),
+        ("8/2009 SAYILI BİR YASA", "18-2019%20Baska.pdf"),
+    ):
+        assert fix(title, base + name) == title
