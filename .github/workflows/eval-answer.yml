@@ -13,6 +13,9 @@ on:
       sets:
         description: "Soru setleri: questions, keywords, probe, gelistirme, holdout, holdout2, kararlar (holdout setleri ve kararlar yalnızca karar verildikten sonra)"
         default: "questions"
+      sample:
+        description: "Sabit alt küme: sayı ya da sayı:atla (ör. 7, sonra 33:7). Boş: hepsi"
+        default: ""
 
 permissions:
   contents: read
@@ -40,6 +43,7 @@ jobs:
         env:
           VARIANTS: ${{ inputs.variants }}
           SETS: ${{ inputs.sets }}
+          SAMPLE: ${{ inputs.sample }}
         run: node scripts/eval-answer.mjs
       - uses: actions/upload-artifact@v4
         if: always()
