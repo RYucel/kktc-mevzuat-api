@@ -76,9 +76,16 @@ if (sample) {
 
 // A case may accept other statutes' articles too (alt: [{expect, ref|refs}]),
 // each checked against the text by hand.
-const answers = (c) => (c.expect ? [c, ...(c.alt ?? [])] : []);
+// A plain string in alt ("Madde 14") is another article of the expected statute;
+// until 29 Dec 2026 such entries were silently ignored.
+const answers = (c) => (c.expect ? [c, ...(c.alt ?? []).map((a) => (typeof a === "string" ? { expect: c.expect, ref: a } : a))] : []);
 // Same id with and without leading zeros ("yasa-09-1976" / "yasa-9-1976") is one statute.
-const canon = (id) => (id ?? "").replace(/(?<![0-9])0+(?=[0-9])/g, "");
+// Renamed statutes: the site's "8/2009" is 18/2009 (Av Yasası), the same law held twice.
+const RENAMED = { "yasa-8-2009": "yasa-18-2009" };
+const canon = (id) => {
+  const plain = (id ?? "").replace(/(?<![0-9])0+(?=[0-9])/g, "");
+  return RENAMED[plain] ?? plain;
+};
 const isDoc = (quote, c) => answers(c).some((a) => !!quote?.document_id && canon(quote.document_id) === canon(a.expect));
 // "Madde 3" must not match "Madde 30"; a part suffix ("Madde 3 (2/2)") is fine.
 const sameArticle = (ref, expected) => ref === expected || (ref ?? "").startsWith(`${expected} `);

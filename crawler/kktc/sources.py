@@ -110,6 +110,25 @@ def _source_date_from_filename(url: str) -> Optional[str]:
     return None
 
 
+def _number_from_file(title: str, url: str) -> str:
+    """The title with the number its file carries, when the two disagree.
+
+    The site lists 18/2009 (Av Yasası) as "8/2009 SAYILI ..." while the file is
+    "18-2009 Av ve Avla ...pdf", the courts' copy is 18/2009 and decisions cite
+    18/2009: our answers cited a law number that is not this law's. Only the
+    same year and a number that lost its first digit(s) count as this slip.
+    """
+    said = re.match(r"\s*0*(\d{1,3})/((?:19|20)\d{2})(?=\s+SAYILI)", title)
+    name = urllib.parse.unquote(url.rsplit("/", 1)[-1])
+    file = re.match(r"0*(\d{1,3})\s*[-_]\s*((?:19|20)\d{2})(?!\d)", name)
+    if not said or not file or said.group(2) != file.group(2) or said.group(1) == file.group(1):
+        return title
+    if not file.group(1).endswith(said.group(1)):
+        log.warning("gov: title says %s, file says %s/%s: %s", said.group(0).strip(), file.group(1), file.group(2), name)
+        return title
+    return f"{file.group(1)}/{file.group(2)}" + title[said.end():]
+
+
 def crawl_gov(client: Optional[HttpClient] = None, *, categories: Iterable[str] = ACTIVE_GOV_CATEGORIES) -> list[dict[str, Any]]:
     client = client or HttpClient(GOV_BASE, verify=False, timeout=GOV_TIMEOUT)
     docs: list[dict[str, Any]] = []
@@ -129,6 +148,7 @@ def crawl_gov(client: Optional[HttpClient] = None, *, categories: Iterable[str] 
                 by_href[absolute] = label
         for absolute, title in by_href.items():
             doc_type = GOV_CATEGORIES[category]
+            title = _number_from_file(title, absolute)
             number = extract_number(title)
             docs.append(
                 {
