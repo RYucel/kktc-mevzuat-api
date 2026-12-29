@@ -1296,6 +1296,30 @@ def _find_restart(text: str) -> Optional[int]:
     return None
 
 
+# An index is a small part of a law. When what would be removed is more than this
+# share of the text (and long: a two-article text can be shorter than its index),
+# the body went with it.
+MAX_TOC_SHARE = 0.3
+MAX_TOC_CHARS = 1500
+
+
+def _find_short_restart(text: str, stop: int) -> Optional[int]:
+    """The first article 1 after an index of three or more entries, before
+    ``stop``, also when it is only "Bu Yasa, İflas Yasası olarak
+    isimlendirilir." (under the 200 characters _find_restart asks for): then
+    article 2 follows it and is a body itself."""
+    candidates = _article_candidates(text)
+    peak = 0
+    for idx, cand in enumerate(candidates[:-2]):
+        if cand["pos"] >= stop:
+            break
+        second, third = candidates[idx + 1], candidates[idx + 2]
+        if cand["num"] == 1 and peak >= 3 and second["num"] == 2 and third["pos"] - second["pos"] >= 200:
+            return cand["pos"]
+        peak = max(peak, cand["num"])
+    return None
+
+
 def _toc_entry_end(text: str, start: int) -> Optional[int]:
     """End of a dense ``Madde N Başlık`` index block, if there is one.
 
@@ -1383,6 +1407,15 @@ def _strip_toc(text: str) -> str:
                 break
         if body_start is None:
             return text
+
+    if body_start - region_start > max(MAX_TOC_CHARS, MAX_TOC_SHARE * len(text)):
+        # The restart was the numbering of a schedule ("BİRİNCİ CETVEL 1. ..."):
+        # Fasıl 5 lost its articles, and the schedule's items were stored as
+        # "Madde 1-28" (22 Dec 2026; also Fasıl 340 and 289).
+        earlier = _find_short_restart(text[region_start:], body_start - region_start)
+        if earlier is None:
+            return text
+        body_start = earlier + region_start
 
     removed = text[region_start:body_start]
     preamble = _LAW_PREAMBLE_RE.search(removed)
@@ -1711,6 +1744,41 @@ def _form_after_in_force(text: str, selected: list[dict], idx: int) -> Optional[
     return None
 
 
+# "CETVEL" on a line of its own with the article it belongs to below it:
+# "(Madde 2)", "(2 ve 3. maddeler)", "(9’uncu maddeye bakınız)", "MADDE 11 (1)".
+_SCHEDULE_HEAD_RE = re.compile(
+    r"(?m)^[ \t]*(?:[A-ZÇĞİIÖŞÜ]+[ \t]+|[IVX]+\.?[ \t]+)?(?:CETVEL|CEDVEL|Cetvel|Cedvel)[ \t]*\n\s*"
+    r"(?:\([^()\n]{0,40}[Mm](?:adde|ADDE)[^\n]{0,40}|(?:MADDE|Madde)[ \t]*\d[^\n]{0,20})$"
+)
+
+
+def _schedule_items_as_articles(text: str, selected: list[dict]) -> Optional[tuple[int, int]]:
+    """(index of the last real article, where the schedule starts) when the
+    schedule's own numbering ran on as articles: Fasıl 289 has three articles,
+    and items 4-6 of its schedule became "Madde 4-6"; items 12 and 13 of the
+    schedule of Fasıl 340 (eleven articles) likewise (22 Dec 2026).
+
+    Only when the numbers from 1 up to the next "article" are found between the
+    heading and that article: then the article continues the schedule's list.
+    A schedule without such a list, or law printed after it, is left alone.
+    """
+    for m in _SCHEDULE_HEAD_RE.finditer(text, selected[0]["pos"]):
+        after = next((i for i, cand in enumerate(selected) if cand["pos"] > m.start()), None)
+        if after is None:
+            return None
+        pos, stop, items, missing = m.end(), selected[after]["pos"], selected[after]["num"] - 1, 0
+        for num in range(1, items + 1):
+            item = re.compile(rf"(?m)^[ \t]*{num}\.(?!\d)").search(text, pos, stop)
+            if item is None:
+                missing += 1
+            else:
+                pos = item.end()
+        # one number of a longer list may stand inside a line (item 8 of Fasıl 340)
+        if after and items and missing <= (1 if items >= 6 else 0):
+            return after - 1, m.start()
+    return None
+
+
 def _cut_annexes(text: str, selected: list[dict]) -> tuple[list[dict], Optional[int]]:
     """Stop the article sequence at the annexes that follow the last article.
 
@@ -1719,6 +1787,9 @@ def _cut_annexes(text: str, selected: list[dict]) -> tuple[list[dict], Optional[
     2026), so their text could be cited as "Madde 15". Returns the articles up
     to the entry-into-force article, and where the annex text starts.
     """
+    schedule = _schedule_items_as_articles(text, selected)
+    if schedule is not None:
+        return selected[: schedule[0] + 1], schedule[1]
     heads = [text[cand["pos"] : cand["pos"] + 260] for cand in selected]
     in_force_all = [idx for idx, head in enumerate(heads) if _IN_FORCE_HEAD_RE.search(head)]
     if not in_force_all:

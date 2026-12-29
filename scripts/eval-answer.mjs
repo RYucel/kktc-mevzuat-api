@@ -9,6 +9,7 @@
 //   SETS      questions, keywords, probe, gelistirme, holdout, holdout2,
 //             kararlar (default "questions"; the last three only once a
 //             change is decided)
+//   SAMPLE    "count" or "count:skip": a fixed subset of the questions
 //   OUT       JSON report path (default eval-answer.json)
 //
 // For each question the top quote is checked against the expected statute
@@ -24,6 +25,7 @@
 // passages Clef saw? "not retrieved" points at search, "not chosen" at the
 // reranker.
 
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 
 const base = (process.env.BASE ?? "http://localhost:8787").replace(/\/$/, "");
@@ -57,6 +59,20 @@ if (sets.includes("gelistirme")) cases.push(...load("eval-gelistirme.json").map(
 if (sets.includes("probe")) cases.push(...load("eval-probe.json").map((c) => ({ ...c, set: `probe-${c.set ?? "other"}` })));
 const seen = new Set();
 cases = cases.filter((c) => (seen.has(c.q) ? false : seen.add(c.q)));
+// SAMPLE="7" or "33:7" (count:skip): a fixed pseudo-random subset, the same on
+// every run, so a paid measurement can be done in parts ("7", then "33:7").
+const sample = /^(\d+)(?::(\d+))?$/.exec((process.env.SAMPLE ?? "").trim());
+if (process.env.SAMPLE?.trim() && !sample) throw new Error(`SAMPLE anlaşılmadı: ${process.env.SAMPLE}`);
+if (sample) {
+  const rank = (q) => createHash("sha256").update(q).digest("hex");
+  const skip = Number(sample[2] ?? 0);
+  cases = cases
+    .map((c) => ({ c, r: rank(c.q) }))
+    .sort((a, b) => (a.r < b.r ? -1 : 1))
+    .slice(skip, skip + Number(sample[1]))
+    .map(({ c }) => c);
+  console.log(`örnek: ${cases.length} soru (${process.env.SAMPLE})`);
+}
 
 // A case may accept other statutes' articles too (alt: [{expect, ref|refs}]),
 // each checked against the text by hand.
@@ -201,8 +217,8 @@ for (const [n, c] of cases.entries()) {
         law_listed: body.rerank?.debug_laws ? body.rerank.debug_laws.some((x) => isDoc(x, c)) : null,
         law_pick1: body.rerank?.debug_laws ? isDoc(body.rerank.debug_laws[0], c) : null,
         // toc=1: was the right article among those chosen from the table of contents?
-        toc5: body.rerank?.focus?.toc
-          ? body.rerank.focus.toc.some((t) => t.refs.some((ref) => isArticle({ document_id: t.document_id, ref }, c)))
+        toc5: (body.rerank?.law_toc ?? body.rerank?.focus?.toc)
+          ? (body.rerank.law_toc ?? body.rerank.focus.toc).some((t) => t.refs.some((ref) => isArticle({ document_id: t.document_id, ref }, c)))
           : null,
       };
       row.variants[variant] = result;

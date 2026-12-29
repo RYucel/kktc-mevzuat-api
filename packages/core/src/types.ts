@@ -164,6 +164,8 @@ export interface SearchParams {
    * candidates (default false; measuring).
    */
   toc?: boolean;
+  /** law_toc=1: articles chosen from the article lists of the statutes the rewrite named, before the first ranking. */
+  law_toc?: boolean;
   /**
    * /v1/answer: before reporting high or medium, ask the decision model a
    * yes/no question about the quoted window itself ("does this text answer
@@ -355,6 +357,8 @@ export interface AnswerResponse {
     /** Only with debug=1: every candidate Clef saw, best first. */
     /** shown: the text Clef saw for the candidate. */
     debug_candidates?: { document_id: string; ref: string | null; probability: number; shown?: string }[];
+    /** law_toc=1: articles taken from the article lists of the named statutes, best first (debug). */
+    law_toc?: { document_id: string; articles: number; calls: number; refs: string[]; error?: string }[];
     /** The first step chose among statutes (lawpick), not passages. */
     law_pick?: boolean;
     /** debug=1 with lawpick: the statutes and their probabilities. */
