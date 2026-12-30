@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { searchDocuments } from "../.test-build/operations.js";
+import { legislationTitles, resetTitleCache, supersededStatutes } from "../.test-build/titles.js";
 
 const Q = "boşanmada mal paylaşımı nasıl yapılır";
 
@@ -58,4 +59,25 @@ test("a failing vector index leaves the lexical results", async () => {
   store.semantic.query = async () => { throw new Error("down"); };
   const result = await searchDocuments(store, params, "https://x");
   assert.ok(result.results.length > 0);
+});
+
+test("steps running side by side read the list of titles once", async () => {
+  resetTitleCache();
+  let reads = 0;
+  let fail = true;
+  const store = {
+    all: async () => {
+      reads += 1;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      if (fail) throw new Error("overloaded");
+      return [{ id: "yasa-1-1998", title: "Aile Yasası", type: "yasa", source: "x" }];
+    },
+  };
+  await Promise.allSettled([supersededStatutes(store), legislationTitles(store)]);
+  assert.equal(reads, 1);
+  fail = false; // a failed read is not remembered
+  const [, titles] = await Promise.all([supersededStatutes(store), legislationTitles(store)]);
+  assert.equal(titles.length, 1);
+  assert.equal(reads, 2);
+  resetTitleCache();
 });
