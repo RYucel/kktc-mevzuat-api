@@ -851,6 +851,15 @@ export async function answerQuestion(
   const semanticSink: { doc_id: string; ref: string | null }[] = [];
   const rewriteSink: QueryRewriteInfo[] = [];
   const termSink: NonNullable<SearchParams["term_sink"]> = [];
+  // debug=1: milliseconds per stage. The stages run one after another; the
+  // rewrite is part of "search" (it runs beside the first queries).
+  const timings: Record<string, number> = {};
+  let lapStart = Date.now();
+  const lap = (stage: string) => {
+    const now = Date.now();
+    timings[stage] = (timings[stage] ?? 0) + now - lapStart;
+    lapStart = now;
+  };
   const statuteFirst = params.statute_first !== false && !asksRegulation(params.q);
   const search = await searchDocuments(
     store,
@@ -869,6 +878,8 @@ export async function answerQuestion(
     },
     origin,
   );
+
+  lap("search");
 
   // Only quote provisions: a law's title or a document without text is not
   // an answer to anything.
@@ -974,6 +985,7 @@ export async function answerQuestion(
     // finds the wrong article in it (21 of 26 misses with Helium, 22 Dec 2026).
     // Choose articles from the statute's own list and let them compete.
     const lawToc = lawTocOn ? await namedStatuteArticles(store, reranker, params, origin, rewriteSink[0], search.results, semanticSink, candidates) : null;
+    lap("law_toc");
     const added = lawToc?.passages ?? [];
     const isAdded = (c: Passage) => added.some((a) => a.result.id === c.result.id && a.ref === c.ref);
     candidates = [...added, ...candidates.filter((c) => !isAdded(c)).slice(0, stageOne)];
@@ -1025,6 +1037,8 @@ export async function answerQuestion(
     }
   }
 
+  lap("rank");
+
   // Focus: Clef found the statute but often not the article (the right law
   // with the wrong article was the largest miss on 2026-11-09). Ask again
   // among up to `focus` articles of the chosen statute; when Clef was not
@@ -1069,7 +1083,9 @@ export async function answerQuestion(
               ];
         }
       }
+      lap("children");
       const focus = await focusStatutes(store, reranker, params, origin, targets, candidates, semanticSink);
+      lap("focus");
       rerank.focus = focus.info;
       if (focus.passages) {
         const focused = new Set(targets.map((t) => t.law.id));
@@ -1270,6 +1286,7 @@ export async function answerQuestion(
     confidence = "low";
   }
 
+  lap("quote");
   return {
     query: params.q,
     answer: top?.text ?? null,
@@ -1284,6 +1301,7 @@ export async function answerQuestion(
     ...(rewriteSink[0] ? { query_rewrite: rewriteSink[0] } : {}),
     ...(rerank ? { rerank } : {}),
     ...(params.debug && params.terms ? { terms_matched: termSink.map((t) => ({ term: t.term, document_id: t.doc_id, ref: t.ref, status: t.status })) } : {}),
+    ...(params.debug ? { timings: { ...timings, ...(rewriteSink[0]?.ms !== undefined ? { rewrite: rewriteSink[0].ms } : {}) } } : {}),
     concepts: search.concepts,
     disclaimer:
       "Bu yanıt metinden birebir alıntıdır; hukuki yorum veya bağlayıcı görüş değildir. " +
@@ -2132,7 +2150,9 @@ async function runRewrite(
     };
     const catalog = async (prompt: RewritePrompt) =>
       prompt === "v4" ? statuteCatalogV4(await listed()).map((entry) => entry.name) : statuteNames(await listed());
+    const started = Date.now();
     const rewrite = await store.rewriter!.rewrite(params.q, { model: params.rewrite_model, prompt: params.rewrite_prompt, catalog });
+    if (params.debug) info.ms = Date.now() - started;
     info.terms = rewrite.terms;
     info.laws = rewrite.laws;
     if (rewrite.cached) info.cached = true;

@@ -326,6 +326,8 @@ export interface AnswerResponse {
   category?: { id: string; name: string; mode: "soft" | "hard"; outside: boolean };
   /** debug=1 with terms=1: dictionary terms found in the question. */
   terms_matched?: { term: string; document_id: string; ref: string; status: string }[];
+  /** debug=1: milliseconds per stage, one after another; "rewrite" is part of "search". */
+  timings?: Record<string, number>;
   /** Present when an LLM rewrote the question for the search (never the answer). */
   query_rewrite?: QueryRewriteInfo;
   /** Present when the question went to the reranker. */
@@ -524,5 +526,7 @@ export interface QueryRewriteInfo {
   cached?: boolean;
   /** The laws were picked from the list of real statute names; law_toc is then on. */
   from_catalog?: boolean;
+  /** debug=1: how long the model (or the cache) took. */
+  ms?: number;
   error?: string;
 }

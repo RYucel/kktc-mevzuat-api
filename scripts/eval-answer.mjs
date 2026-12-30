@@ -193,6 +193,7 @@ for (const [n, c] of cases.entries()) {
         candidates_article: seenByClef ? seenByClef.some((x) => isArticle(x, c)) : null,
         candidates_doc: seenByClef ? seenByClef.some((x) => isDoc(x, c)) : null,
         abstained: body.confidence === "low",
+        timings: body.timings ?? null,
         rewrite_cached: body.query_rewrite ? !!body.query_rewrite.cached : null,
         caps: body.confidence_caps ?? [],
         category: body.category ? { id: body.category.id, outside: body.category.outside } : null,
@@ -343,6 +344,23 @@ if (Object.values(summary).some((s) => s.must_known)) {
   for (const [variant, s] of Object.entries(summary)) {
     md.push(`| ${variant} | ${pct(s.article1, s.n)} (${wilson(s.article1, s.n)}) | ${s.must_known ? `${s.quote_has_answer}/${s.must_known} (${wilson(s.quote_has_answer, s.must_known)})` : "–"} | ${s.must_known ? `${s.quote3_has_answer}/${s.must_known}` : "–"} | ${s.must_known ? s.article_without_answer : "–"} |`);
   }
+}
+// Where the time goes: median and 90th percentile per stage. The stages add
+// up to the answer; "rewrite" is inside "search".
+{
+  const lines = [];
+  const stages = ["rewrite", "search", "law_toc", "rank", "children", "focus", "quote"];
+  const at = (xs, q) => xs.sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(q * xs.length))];
+  for (const variant of variants) {
+    const vs = rows.map((r) => r.variants[variant]).filter((v) => v && !v.error && v.timings);
+    if (!vs.length) continue;
+    const cell = (s) => {
+      const xs = vs.map((v) => v.timings[s]).filter((x) => x !== undefined);
+      return xs.length ? `${at(xs, 0.5)} / ${at(xs, 0.9)}` : "–";
+    };
+    lines.push(`| ${variant} | ${stages.map(cell).join(" | ")} |`);
+  }
+  if (lines.length) md.push("", "### Süre (ms, ortanca / %90)", "", `| Varyant | ${stages.join(" | ")} |`, `|---|${stages.map(() => "---|").join("")}`, ...lines);
 }
 // reg_cap=1 simulated on any run (OPUS-GOREVLER-5 item 10): which "high"
 // answers it would lower, right and wrong.
