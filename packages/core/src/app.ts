@@ -20,6 +20,7 @@ import {
 import { REWRITE_MODEL_NAMES, REWRITE_PROMPT_NAMES } from "./rewrite.js";
 import { DOC_TYPES, type SearchParams, type Store, TYPE_LABELS } from "./types.js";
 import { llmsText } from "./llms.js";
+import { usagePage } from "./usage-page.js";
 import { changesHtml, changesMarkdown, feedHtml, getDocumentChanges, listChanges } from "./changes.js";
 import { openapiDocument } from "./openapi.js";
 import { canonicalDocId, categoryCounts, documentCategories, findStatutes, statuteCatalog } from "./titles.js";
@@ -157,6 +158,9 @@ export function createApp({ store, runtime = "unknown", vectors, adminToken, dec
   );
 
   app.get("/", (c) => c.html(landingPage(requestOrigin(c))));
+
+  // For readers: how to ask, what the confidence levels mean, what is missing.
+  app.get("/kullanim", (c) => c.html(usagePage(requestOrigin(c))));
 
   app.get("/llms.txt", async (c) => {
     const origin = requestOrigin(c);
@@ -769,6 +773,7 @@ function landingPage(origin: string): string {
 <body>
 <h1>KKTC Mevzuat API</h1>
 <p class="muted">Kuzey Kıbrıs Türk Cumhuriyeti güncel yasaları, tüzükleri ve mahkeme kararları için arama API'si.</p>
+<p><strong><a href="/kullanim">Nasıl kullanılır?</a></strong> Soru sorma, güven düzeyleri ve sistemin sınırları.</p>
 <p><strong>LLM'ler için:</strong> <a href="/llms.txt">/llms.txt</a> · <a href="/openapi.json">OpenAPI</a> · MCP: <code>${origin}/mcp</code></p>
 <h2>Hızlı başlangıç</h2>
 <pre>curl "${origin}/v1/search?q=nafaka&limit=5"

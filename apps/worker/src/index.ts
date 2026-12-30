@@ -298,6 +298,11 @@ async function writeRewriteCache(db: D1Database, model: string, q: string, terms
       .run();
   try {
     await write();
+    // Questions are not kept longer than they are used (promised on /kullanim).
+    await db
+      .prepare("DELETE FROM rewrite_cache WHERE created_at < ?")
+      .bind(new Date(Date.now() - REWRITE_CACHE_DAYS * 86_400_000).toISOString())
+      .run();
   } catch (error) {
     if (!/no such table/i.test(String(error))) throw error;
     await db.prepare(REWRITE_CACHE_TABLE).run();
