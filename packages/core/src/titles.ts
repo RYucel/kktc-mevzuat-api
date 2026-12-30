@@ -25,9 +25,26 @@ export interface StatuteTitle {
 
 let cache: { at: number; titles: StatuteTitle[]; superseded: Set<string>; english: Set<string> } | null = null;
 
-async function load(store: Store) {
+type TitleCache = NonNullable<typeof cache>;
+
+/**
+ * Loads under way, per store. The steps of one answer that run side by side
+ * share one read of the ~5,000 titles. Not shared between requests: a Worker
+ * may not wait on another request's I/O.
+ */
+const loading = new WeakMap<Store, Promise<TitleCache>>();
+
+function load(store: Store): Promise<TitleCache> {
+  if (cache && Date.now() - cache.at < TTL_MS) return Promise.resolve(cache);
+  const running = loading.get(store);
+  if (running) return running;
+  const task = readTitles(store).finally(() => loading.delete(store));
+  loading.set(store, task);
+  return task;
+}
+
+async function readTitles(store: Store): Promise<TitleCache> {
   const now = Date.now();
-  if (cache && now - cache.at < TTL_MS) return cache;
   const rows = await store.all(
     `SELECT id, title, type, source, number, text_status, content_chars, json_extract(extra_json, '$.display_title') AS display, json_extract(extra_json, '$.parent_law') AS parent, json_extract(extra_json, '$.categories') AS categories, json_extract(extra_json, '$.duplicate_of') AS duplicate_of FROM documents WHERE type IN (${LEGISLATION.map(() => "?").join(",")})`,
     LEGISLATION,
