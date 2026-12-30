@@ -4,6 +4,7 @@ Kuzey Kıbrıs Türk Cumhuriyeti'nin **yürürlükteki yasaları, tüzükleri, a
 mahkeme kararları** için anahtarsız, salt-okunur ve LLM-dostu bir arama API'si.
 
 **Canlı API:** <https://kktc-mevzuat-api.stevevaius.workers.dev><br>
+**Nasıl kullanılır (okurlar için):** <https://kktc-mevzuat-api.stevevaius.workers.dev/kullanim><br>
 **LLM rehberi:** <https://kktc-mevzuat-api.stevevaius.workers.dev/llms.txt>
 
 - Türkçe diakritikten bağımsız tam metin arama (SQLite FTS5, `ı/i`, `ş/s`, `ğ/g`, `ü/u`, `ö/o`, `ç/c`)
