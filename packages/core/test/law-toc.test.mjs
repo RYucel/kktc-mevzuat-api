@@ -50,6 +50,8 @@ test("law_toc finds an article the search missed, from the named statute's list"
   const off = await answerQuestion(store, params, "http://x");
   assert.ok(!(off.rerank?.debug_candidates ?? []).some((c) => c.ref === "Madde 6"), "the search alone must miss it");
   assert.equal(off.rerank?.law_toc, undefined);
+  for (const stage of ["rewrite", "search", "rank", "quote"]) assert.equal(typeof off.timings[stage], "number", stage);
+  assert.equal((await answerQuestion(store, { ...params, debug: false }, "http://x")).timings, undefined);
 
   seen.length = 0;
   const on = await answerQuestion(store, { ...params, law_toc: true }, "http://x");
