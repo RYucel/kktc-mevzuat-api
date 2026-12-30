@@ -350,24 +350,44 @@ export async function searchDocuments(
 
   if (rewriteTask && !params.rewrite_wait) applyRewrite(await rewriteTask);
 
+  // The question and its legal terms are final here, so the vector index, the
+  // concept channel and the canonical statutes are asked at the same time; the
+  // results are still merged in the fixed order below.
+  const fuseK = Math.min(50, Math.max(1, params.semantic_top_k ?? SEMANTIC_TOP_K));
+  const probeK = Math.max(fuseK, Math.min(50, params.semantic_probe_k ?? 0));
+  const legislationScope = !params.type || LEGISLATION_TYPES.has(params.type);
+  const useSemantic =
+    !!store.semantic &&
+    params.semantic !== false &&
+    legislationScope &&
+    params.prefer !== "ictihat" &&
+    !params.court &&
+    !params.doc_ids?.length &&
+    wantsSemantic(params.q, requestedMode);
+  // Never rejects: the index is optional (e.g. not filled yet) and lexical
+  // search still works without it.
+  const semanticTask: Promise<SemanticHit[]> =
+    useSemantic && store.semantic
+      ? store.semantic
+          .query(semanticText, { topK: probeK, type: params.type, adapt: params.adapter ?? ADAPTER_DEFAULT })
+          .catch((error) => {
+            console.warn("semantic search unavailable:", error instanceof Error ? error.message : error);
+            return [] as SemanticHit[];
+          })
+      : Promise.resolve([]);
+
   // Concept channel: "en az oran" -> "2/3'ünden fazla olamaz", "mal rejimi"...
-  const conceptRows: StoreRow[] = [];
-  if (concepts.length) {
-    const batches = await Promise.all(
-      concepts.map((concept) => fetchRows(conceptMatch(concept))),
-    );
-    for (const batch of batches) conceptRows.push(...batch);
-  }
+  const conceptTask = Promise.all(concepts.map((concept) => fetchRows(conceptMatch(concept))));
 
   const injectPrimary =
     detected.length > 0 &&
     params.prefer !== "ictihat" &&
     (!params.type || params.type === "yasa");
-  const primaryRows: StoreRow[] = [];
-  if (injectPrimary) {
-    const questionMatch = stemMatch(params.q);
-    for (const concept of primaryConcepts) {
-      if (!concept.primary?.length) continue;
+  const questionMatch = stemMatch(params.q);
+  const primaryTask = Promise.all(
+    (injectPrimary ? primaryConcepts : []).map(async (concept) => {
+      const picked: StoreRow[] = [];
+      if (!concept.primary?.length) return picked;
       // Pick each canonical law's best *article* for this question, ranked on
       // the question's own word stems ("oranı" also finds "oranları") together
       // with the concept vocabulary ("2/3", "katkı payı"). Titles are excluded: the
@@ -379,7 +399,7 @@ export async function searchDocuments(
           const id = String(row.id);
           if (found.has(id)) continue;
           found.add(id);
-          primaryRows.push(row);
+          picked.push(row);
         }
       };
       const within = { doc_ids: concept.primary, boost_ids: [], exclude_title: true };
@@ -390,10 +410,14 @@ export async function searchDocuments(
       // primary query above already applied those filters.
       if (missing.length && !params.source && !params.year && !params.court) {
         const lookup = primaryDocsSql(missing);
-        primaryRows.push(...(await store.all(lookup.sql, lookup.binds)));
+        picked.push(...(await store.all(lookup.sql, lookup.binds)));
       }
-    }
-  }
+      return picked;
+    }),
+  );
+  const [conceptBatches, primaryBatches] = await Promise.all([conceptTask, primaryTask]);
+  const conceptRows = conceptBatches.flat();
+  const primaryRows = primaryBatches.flat();
 
   const primaryOrder = new Map<string, number>();
   let primaryRank = 0;
@@ -462,22 +486,7 @@ export async function searchDocuments(
   // Hybrid ranking: fuse the lexical order with the vector index (articles of
   // legislation only). Canonical statutes keep their editorial top place.
   const semanticInfo = { available: !!store.semantic, used: false, hits: 0, documents: 0 };
-  const legislationScope = !params.type || LEGISLATION_TYPES.has(params.type);
-  if (
-    store.semantic &&
-    params.semantic !== false &&
-    legislationScope &&
-    params.prefer !== "ictihat" &&
-    !params.court &&
-    !params.doc_ids?.length &&
-    wantsSemantic(params.q, requestedMode)
-  ) {
-    let hits: SemanticHit[] = [];
-    // Fused: the first fuseK hits. semantic_probe_k (retrieval measurement)
-    // fetches more for semantic_sink without changing the fused order.
-    const fuseK = Math.min(50, Math.max(1, params.semantic_top_k ?? SEMANTIC_TOP_K));
-    const probeK = Math.max(fuseK, Math.min(50, params.semantic_probe_k ?? 0));
-    let probeHits: SemanticHit[] = [];
+  if (useSemantic) {
     // questions=1: the synthetic-question vectors, queried alongside.
     const questionQuery =
       store.questions && params.questions
@@ -486,13 +495,10 @@ export async function searchDocuments(
             return [] as SemanticHit[];
           })
         : Promise.resolve([] as SemanticHit[]);
-    try {
-      probeHits = await store.semantic.query(semanticText, { topK: probeK, type: params.type, adapt: params.adapter ?? ADAPTER_DEFAULT });
-      hits = probeHits.slice(0, fuseK);
-    } catch (error) {
-      // The index is optional (e.g. not filled yet); lexical search still works.
-      console.warn("semantic search unavailable:", error instanceof Error ? error.message : error);
-    }
+    // Fused: the first fuseK hits. semantic_probe_k (retrieval measurement)
+    // fetches more for semantic_sink without changing the fused order.
+    const probeHits = await semanticTask;
+    let hits = probeHits.slice(0, fuseK);
     // terms=1: articles named by the term dictionary lead the vector hits
     // (they then also lead the focus step's candidates).
     if (params.terms) {
@@ -861,6 +867,11 @@ export async function answerQuestion(
     lapStart = now;
   };
   const statuteFirst = params.statute_first !== false && !asksRegulation(params.q);
+  // Needs only the question, so it runs beside the search.
+  const dedupe = params.dedupe !== false;
+  const supersededTask: Promise<Set<string>> = dedupe
+    ? supersededStatutes(store, params.q).catch(() => new Set<string>())
+    : Promise.resolve(new Set<string>());
   const search = await searchDocuments(
     store,
     {
@@ -886,8 +897,7 @@ export async function answerQuestion(
   const rounds: Passage[][] = [[]];
   // Never quote an amendment instrument (its text only says what changes in
   // another statute) or a first-published copy we also hold consolidated.
-  const dedupe = params.dedupe !== false;
-  const superseded = dedupe ? await supersededStatutes(store, params.q).catch(() => new Set<string>()) : new Set<string>();
+  const superseded = await supersededTask;
   const wantsAmendment = /degisiklik/.test(foldTr(params.q));
   // lawpick chooses statutes by their cards, so a statute stays on the list
   // even when its best match is only its title or its definitions article
