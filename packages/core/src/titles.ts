@@ -23,9 +23,14 @@ export interface StatuteTitle {
   content_chars?: number;
 }
 
-let cache: { at: number; titles: StatuteTitle[]; superseded: Set<string>; english: Set<string> } | null = null;
+interface TitleCache {
+  at: number;
+  titles: StatuteTitle[];
+  superseded: Set<string>;
+  english: Set<string>;
+}
 
-type TitleCache = NonNullable<typeof cache>;
+let cache: TitleCache | null = null;
 
 /**
  * Loads under way, per store. The steps of one answer that run side by side
